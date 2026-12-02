@@ -1,0 +1,199 @@
+# Software Architecture
+
+The architecture of RoomRank and the reasons behind it: context and quality attributes (section 1), patterns
+(section 2), the structure in the five views of the 4+1 model (section 3) and the design decisions (section 4).
+Requirements and use cases are in [requirements.md](requirements.md); the technical task is in
+[project-brief.md](project-brief.md).
+
+This document states only what is decided. Undecided choices are `Decision:` issues on the project board and are
+written here when closed (list in section 4.4).
+
+## 1. Context and quality attributes
+
+### Context
+
+| Question | Answer |
+|---|---|
+| Who uses it, how much | Students and teachers of one building: tens of concurrent readers, a handful of rooms (3 in the demo, designed for tens). One administrator |
+| Team | Six students, one owner per component, parallel work from the first week (section 4.3) |
+| Constraints | Raspberry Pi 4 (4 GB, headless OS) as the central node; REST for the user-facing API (Comm. E); report due 2027-01-25, pitch 2027-02-01; hardware held by one member |
+| Lifetime | One semester. A demo, but described and built as if a facility team would run it |
+| What is likely to change | Communication protocols (A to D), database, sensor types, criteria and thresholds, the aggregation method, the set of rooms |
+
+### Priority of quality attributes
+
+| # | Attribute | Why it matters here | Requirements |
+|---|---|---|---|
+| 1 | Reliability | A ranking from missing or stale data is wrong and misleading. The Pi must keep collecting through outages and flag gaps | NFR2, NFR3, FR3, FR18 |
+| 2 | Maintainability (modularity) | Six people build five components against each other's interfaces, and the protocols are still open. Clean interfaces let parts be built, mocked and swapped independently | NFR8, NFR9, NFR10 |
+| 3 | Usability | The product is pitched to ordinary students and teachers. A ranking nobody understands or reaches in a few taps does not sell | NFR6, NFR7, FR10 |
+| 4 | Security | Admin access and the optional token-protected API. The data is not personal (NFR5), so the stake is lower than in a system that holds accounts | NFR4, FR17 |
+
+Not driving: **performance** (10 rooms and tens of users on a Pi is light; measured by NFR1, not designed for) and
+**scalability** (one building). Dropping scalability buys a single Pi with one database and no message cluster.
+
+| Conflict | Decision | Cost accepted |
+|---|---|---|
+| Reliability over performance | Every reading is acknowledged by the Pi before the node forgets it; gaps are recorded, not hidden | Extra round trip per message; node needs a small buffer |
+| Maintainability over simplicity | Layers and ports between components instead of one script | More files and mapping code |
+| Usability over security | The user app and the ranking API are open; only the admin side requires login (JWT on the APIs is a bonus) | Anyone on the network can read rankings |
+| Reliability over write speed | Writes are batched where safe, but the acknowledgement follows the commit | Slightly slower ingest, fewer SD card writes than per-reading commits |
+
+### Testable statements
+
+| Attribute | Statement | Checked by |
+|---|---|---|
+| Reliability | After a sensor is unplugged for 5 minutes and plugged back in, readings resume and the gap is recorded with start and end | System test with the simulator, then with hardware |
+| Reliability | A message the Pi rejected or could not store is never acknowledged | Integration test with a failing database |
+| Reliability | A room whose sensor is stale is flagged in the ranking and never scored as perfect | Unit test of the scoring engine |
+| Maintainability | The Pi runs unchanged with the simulator or the real node as the data source | Run both |
+| Maintainability | Every interface (Comm. B to E, database schema) has a written contract before code depends on it | Review of the contract documents |
+| Usability | A first-time user gets a ranking in at most 3 interactions | Test with 3 outsiders |
+| Security | A call without a valid token gets 401 on every protected route | API test |
+
+## 2. Architectural patterns
+
+| Pattern | Where | Why | Watch out for |
+|---|---|---|---|
+| Client-server | Browsers and third-party apps call the Pi over REST (Comm. E); the Pi never calls a client | Shared data, many readers, one authority; matches the brief | Pi is the single point of failure; document and test recovery |
+| Layered | Inside the Pi: API (controllers), services, repositories, database | Controllers hold no rules, repositories hide the database, the logic is testable alone | Pass-through layers; keep them thin |
+| Pipe and filter | The scoring engine: filter rooms, map readings to compliance, derive weights, aggregate, rank | Each step is a pure function with one job, easy to test and to replace (AHP or TOPSIS) | Data shapes between steps must stay documented |
+| Ports and adapters (hexagonal) | Data sources of the Pi: sensor node, calendar, facilities each come in through a port with a real adapter and a simulator adapter | The team works without the hardware; protocols can change without touching the logic | One more interface per source |
+| MVC / component UI | UI1 and UI2 | Separate what the user sees from the data calls | Fat controllers |
+
+An event-driven publish and subscribe link for Comm. B is a candidate, pending the protocol decision.
+
+## 3. Architecture description: the 4+1 views
+
+### 3.1 Scenarios
+
+The use cases of [requirements.md](requirements.md) are the scenarios: UC1 Rank rooms (user path), UC8 Report
+sensor data (data path), UC3 Monitor sensors (admin path). Section 3.6 walks UC1 through the views.
+
+### 3.2 Logical view
+
+![Domain model](assets/08-class-diagram.png)
+*Domain model. Source: [08-class-diagram.puml](diagrams/08-class-diagram.puml).*
+
+- A **Room** has facilities, sensors (one per measured quantity) and calendar events.
+- A **Reading** belongs to a sensor; a **SensorGap** records the period without readings.
+- A **Criterion** (temperature, CO2, humidity, sound) has a **DesiredProfile**: the default from a standard, or a
+  user override. The user's **Preference** is a Saaty pairwise matrix; the weights are derived from it.
+- A **RankingRequest** produces a **RankingResult** of **RoomScores**, each with the contribution of each criterion.
+
+Scoring rule (from the brief, figure 2):
+
+1. Filter rooms by facilities, seats and calendar.
+2. For each room and criterion, map the latest reading to a compliance value in [0, 1] with the profile. The profile
+   is a trapezoid (a, b, c, d): 0 below a and above d, 1 between b and c, linear in between. A user profile can be a
+   one-sided ramp.
+3. Derive criterion weights from the Saaty matrix (priority vector).
+4. Aggregate compliance values and weights into one score per room; rank best first.
+5. A stale reading is flagged and never counted as compliant.
+
+Pseudocode for the report:
+
+```
+rank(request):
+    rooms  = rooms matching request.facilities and request.minSeats
+    rooms  = rooms with a free slot of request.slotLength in request.window
+    w      = priorityVector(request.preference.saatyMatrix)      # or equal weights
+    for room in rooms:
+        for criterion in criteria:
+            r = latestReading(room, criterion)
+            c[criterion] = 0 if r is stale else compliance(r.value, profile(criterion))
+        score[room] = aggregate(c, w)
+    return rooms sorted by score descending, with c and w per room
+```
+
+### 3.3 Development view
+
+Modules map one to one onto the repository folders and owners:
+
+| Module | Folder | Responsibility | Depends on |
+|---|---|---|---|
+| Sensor node | `sensors/` | Read sensors, package and send readings, simulator | nothing (talks Comm. B) |
+| Web services | `webservices/` | Serve calendar and room facilities | nothing (talks Comm. C and D) |
+| Pi core | `pi/` | Ingest, sync, database, scoring, REST API 1 and 2 | the contracts of the three above |
+| Decision model | `ml/` | Criteria, profiles, decision tree / ML | provides data to `pi/` |
+| User app | `frontend/user/` | UI1 | REST API 2, Swagger |
+| Admin app | `frontend/admin/` | UI2 | REST API 1, authentication |
+
+Dependency rules:
+
+- Components talk only through the documented interfaces (Comm. A to E). No component reads another's storage.
+- Inside the Pi: API layer calls services, services call repositories and the scoring engine, repositories own the
+  database. Services never call the API layer; the scoring engine never touches the database.
+- Contracts are written before the code that depends on them: OpenAPI for the REST APIs, a message schema for Comm. B
+  to D, SQL migrations for the schema.
+
+### 3.4 Process view
+
+| Concern | Design |
+|---|---|
+| Concurrency | Ingest writes and API reads run at the same time on one database; reads never block ingest |
+| Background work | Calendar and facilities sync at an interval; gap detection compares reading timestamps with the expected interval |
+| Failure | A failed sync keeps the last good data and marks it with its age; a failed write is not acknowledged, so the node retries |
+| Time | All timestamps are UTC, ISO 8601; the Pi syncs its clock with NTP |
+
+### 3.5 Physical view
+
+![Deployment view](assets/07-deployment-view.png)
+*Deployment view. Source: [07-deployment-view.puml](diagrams/07-deployment-view.puml).*
+
+![Component view](assets/06-component-view.png)
+*Component view with the communication links. Source: [06-component-view.puml](diagrams/06-component-view.puml).*
+
+The Raspberry Pi 4 Model B (4 GB, Raspberry Pi OS Lite, headless) runs everything that is not a sensor, a university
+service or a browser. Details and limits: [raspberry-pi.md](raspberry-pi.md).
+
+### 3.6 Check: one scenario through the views
+
+UC1 Rank rooms: the user enters needs in UI1 (development view: user app). UI1 calls REST API 2 on the Pi
+(physical view: browser to Pi over Comm. E). The controller calls the ranking service, which reads rooms, events and
+readings through repositories and calls the scoring engine (logical and development views, matching the sequence
+diagram [03-seq-rank-rooms](assets/03-seq-rank-rooms.png)). The pipeline of section 3.2 produces the scores; a stale
+reading is flagged (process view: failure handling). All four views give the same path.
+
+## 4. Design decisions
+
+### 4.1 Decision log
+
+| ID | Decision | Rejected | Buys | Costs |
+|---|---|---|---|---|
+| D1 | The Raspberry Pi is the single central node for storage, logic and API | Cloud backend; logic in each client | Fits the brief and the hardware; one place to secure and monitor | Pi is a single point of failure |
+| D2 | Comm. E is REST with JSON, documented with OpenAPI and Swagger | GraphQL, RPC | Required by the brief; widely supported | Clients poll |
+| D3 | Two API sets: API 1 for input data, API 2 for results | One mixed API | Matches the brief; admin and third parties use API 1, end users API 2 | Two contracts to keep consistent |
+| D4 | Layered structure inside the Pi | One script | Testable logic, replaceable storage | More files |
+| D5 | The scoring engine is a pipeline of pure steps | One monolithic function | Replaceable aggregation method; each step unit-testable | Documented data shapes |
+| D6 | Each data source sits behind a port with a real and a simulator adapter | Code against hardware directly | The team develops and tests without the hardware | One more interface per source |
+| D7 | Compliance values come from a trapezoid profile per criterion; the default profile cites a standard | Raw thresholds | Matches figure 2; users can edit the shape | Needs sourced parameters (criteria issue) |
+| D8 | Criteria weights come from a Saaty pairwise matrix | Direct slider weights only | Required by the brief | Harder for ordinary users; defaults and presets soften it |
+| D9 | Stale data is flagged and never counted as compliant | Use last known value silently | Trustworthy ranking | One more state in the data model |
+| D10 | Timestamps are UTC, ISO 8601, and the Pi runs NTP | Local time | No daylight-saving errors; correct calendar comparison | Convert for display |
+| D11 | Rankings are public; admin features require login; JWT on the APIs is a bonus | Login for everyone | Simplest path for end users | Open read access |
+| D12 | Interfaces are written down before code depends on them | Agree in chat | Six people can work in parallel | Up-front work |
+
+### 4.2 Deviations we accept
+
+- The Pi is a single point of failure. Mitigation: documented recovery steps and a simulator for development.
+- Rankings are open while the JWT work is a bonus. Mitigation: no personal data in any response (NFR5).
+
+### 4.3 Conway's law
+
+The structure mirrors the team: one owner per component, with the boundary between two owners being a written
+contract.
+
+| Boundary | Owners | Contract |
+|---|---|---|
+| Comm. B | Misael and Erikas | Message schema and transport |
+| Comm. C and D | Christopher and Erikas | Facilities and calendar payloads |
+| REST API 1 | Erikas with Grégoire and Charis | OpenAPI document |
+| REST API 2 | Erikas with Charis | OpenAPI document |
+| Criteria and scoring | Daniel and Erikas | Criteria document and the scoring interface |
+
+### 4.4 Open decisions
+
+Tracked as `Decision:` issues. Not decided here: transport per link (Comm. A to D), database, criteria and their
+sources, aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, authentication
+scheme, implementation language and framework of the Pi, packaging and deployment on the Pi.
