@@ -1,0 +1,62 @@
+@startuml 03-seq-rank-rooms
+hide footbox
+skinparam shadowing false
+skinparam sequence {
+ArrowColor black
+LifeLineBorderColor #888888
+LifeLineBackgroundColor white
+ParticipantBorderColor #888888
+ParticipantBackgroundColor #E8E7F2
+ActorBorderColor #888888
+}
+actor "End user" as User
+boundary "UI1" as UI
+control "RankingController\n(REST API 2)" as Ctl
+entity "RankingService" as Rank
+entity "ScoringEngine\n(profile + MCDM)" as Score
+entity "RoomRepository" as Repo
+database DB
+
+User -> UI : setNeedsAndPreferences(facilities, window, saatyMatrix, profile?)
+activate UI
+UI -> Ctl : GET /ranking?facilities&seats&from&to&weights&profile
+activate Ctl
+Ctl -> Rank : rank(request)
+activate Rank
+Rank -> Repo : roomsMatching(facilities, seats)
+activate Repo
+Repo -> DB : SELECT rooms, facilities
+DB --> Repo : rooms
+Repo --> Rank : candidateRooms
+deactivate Repo
+Rank -> Repo : eventsInWindow(candidateRooms, from, to)
+activate Repo
+Repo -> DB : SELECT calendar events
+DB --> Repo : events
+Repo --> Rank : events
+deactivate Repo
+Rank -> Rank : keepRoomsFreeForSlot(length)
+alt at least one room free
+  Rank -> Repo : latestReadings(freeRooms)
+  activate Repo
+  Repo -> DB : SELECT latest per room and quantity
+  DB --> Repo : readings
+  Repo --> Rank : readings
+  deactivate Repo
+  Rank -> Score : score(readings, profile, weights)
+  activate Score
+  Score -> Score : compliance = map(reading, profile)
+  Score -> Score : weights = priorityVector(saatyMatrix)
+  Score -> Score : aggregate(compliance, weights)
+  Score --> Rank : scores + contributions
+  deactivate Score
+  Rank --> Ctl : ranking(rooms best first, scores, staleFlags)
+else no room passes the filters
+  Rank --> Ctl : emptyRanking(mostRestrictiveFilter)
+end
+deactivate Rank
+Ctl --> UI : 200 JSON
+deactivate Ctl
+UI --> User : showRanking() / showNoRoomFound()
+deactivate UI
+@enduml

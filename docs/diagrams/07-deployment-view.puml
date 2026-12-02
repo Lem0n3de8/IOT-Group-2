@@ -1,0 +1,23 @@
+@startuml 07-deployment-view
+skinparam shadowing false
+
+node "Room A, B, C" {
+  node "Arduino + sensors" as Ard
+}
+node "Raspberry Pi 4 Model B (4 GB)\nRaspberry Pi OS Lite" as Pi {
+  artifact "ingest + sync + ranking + REST API" as App
+  database "database" as DB
+}
+cloud "University network" {
+  node "Calendar service" as Cal
+  node "Facilities service" as Fac
+}
+node "User device (browser)" as Browser {
+  artifact "UI1 / UI2" as UI
+}
+
+Ard --> Pi : Comm. B (wired or Wi-Fi)
+Pi --> Cal : Comm. D
+Pi --> Fac : Comm. C
+Browser --> Pi : Comm. E (HTTP/JSON)
+@enduml

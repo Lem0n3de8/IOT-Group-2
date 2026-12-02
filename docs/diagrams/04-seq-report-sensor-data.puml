@@ -1,0 +1,49 @@
+@startuml 04-seq-report-sensor-data
+hide footbox
+skinparam shadowing false
+skinparam sequence {
+ArrowColor black
+LifeLineBorderColor #888888
+LifeLineBackgroundColor white
+ParticipantBorderColor #888888
+ParticipantBackgroundColor #E8E7F2
+ActorBorderColor #888888
+}
+participant "Sensors" as S
+participant "Sensor node\n(Arduino)" as Node
+boundary "Ingest endpoint\n(Comm. B)" as In
+entity "ReadingService" as Svc
+entity "ReadingRepository" as Repo
+database DB
+
+S -> Node : analog/digital values (Comm. A)
+activate Node
+Node -> Node : package(roomId, timestamp, values)
+loop until acknowledged (bounded retries)
+  Node -> In : send(message)
+  activate In
+  In -> Svc : accept(message)
+  activate Svc
+  Svc -> Svc : validate(schema, ranges, timestamp)
+  alt message valid
+    Svc -> Repo : save(readings)
+    activate Repo
+    Repo -> DB : INSERT readings
+    DB --> Repo : ok
+    Repo --> Svc : saved
+    deactivate Repo
+    Svc --> In : accepted
+    In --> Node : ack
+  else message invalid
+    Svc --> In : rejected(reason)
+    In --> Node : nack(reason)
+    Svc -> Svc : log(reason)
+  end
+  deactivate Svc
+  deactivate In
+end
+opt no acknowledgement after retries
+  Node -> Node : keep latest readings, retry next cycle
+end
+deactivate Node
+@enduml

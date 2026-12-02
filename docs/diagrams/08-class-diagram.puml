@@ -1,0 +1,79 @@
+@startuml 08-class-diagram
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+class Room {
+  id
+  name
+  capacity
+}
+class Facility {
+  type
+  quantity
+}
+class Sensor {
+  id
+  quantity
+}
+class Reading {
+  timestamp
+  value
+}
+class SensorGap {
+  from
+  to
+}
+class CalendarEvent {
+  start
+  end
+}
+class Criterion {
+  name
+  unit
+}
+class DesiredProfile {
+  a
+  b
+  c
+  d
+  source
+}
+class Preference {
+  saatyMatrix
+  /weights
+}
+class RankingRequest {
+  facilities
+  minSeats
+  window
+  slotLength
+}
+class RankingResult {
+  generatedAt
+}
+class RoomScore {
+  score
+  rank
+  stale
+}
+class CriterionContribution {
+  compliance
+  weight
+}
+
+Room "1" *-- "0..*" Facility
+Room "1" *-- "1..*" Sensor
+Sensor "1" *-- "0..*" Reading
+Sensor "1" *-- "0..*" SensorGap
+Room "1" -- "0..*" CalendarEvent
+Criterion "1" -- "0..*" Sensor : measured by
+Criterion "1" -- "1..*" DesiredProfile : default and user profiles
+RankingRequest "1" o-- "0..1" Preference
+RankingRequest "1" o-- "0..*" DesiredProfile : overrides
+RankingRequest "1" -- "1" RankingResult
+RankingResult "1" *-- "0..*" RoomScore
+RoomScore "1" *-- "1..*" CriterionContribution
+RoomScore "*" -- "1" Room
+CriterionContribution "*" -- "1" Criterion
+@enduml

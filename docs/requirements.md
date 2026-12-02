@@ -69,7 +69,7 @@ Priority uses MoSCoW. Stage is the milestone the story targets ([workflow.md](wo
 | US4 | As a user, I want to say which criteria matter more to me (for example air quality 5 times more than noise), so that the ranking fits my priorities | Must | Release I |
 | US5 | As a user, I want to adjust my desired temperature (for example around 19 °C), so that rooms I find too warm rank lower | Must | Release I |
 | US6 | As a user, I want to see the score of each room and how each criterion contributed, so that I trust the ranking and can learn why a room was chosen | Should | Release I |
-| US7 | As a user, I want to see the current temperature, CO2, humidity and sound of a room, so that I can judge it myself | Should | Release I |
+| US7 | As a user, I want to see the current temperature, CO2, humidity and sound of a room, so that I can judge it myself | Should | MVP |
 | US8 | As a user, I want presets such as "quiet study" or "lecture", so that I do not set every weight myself | Could | Final |
 | US9 | As a user with a mobility need, I want to filter for accessible rooms, so that I do not waste a trip | Could | Final |
 
@@ -79,7 +79,7 @@ Priority uses MoSCoW. Stage is the milestone the story targets ([workflow.md](wo
 |---|---|---|---|
 | US10 | As an administrator, I want plots of temperature, CO2, sound and humidity over time, so that I can check the system works and rooms stay healthy | Must | Release I |
 | US11 | As an administrator, I want to see the periods when a sensor was disconnected, so that I can repair it and know which data is missing | Must | Release I |
-| US12 | As an administrator, I want to see the facilities of a room and the calendar events of a period, so that I can verify the input data the ranking uses | Must | Release I |
+| US12 | As an administrator, I want to see the facilities of a room and the calendar events of a period, so that I can verify the input data the ranking uses | Must | MVP |
 | US13 | As an administrator, I want to log in, so that only authorised people see the monitoring dashboard | Must | Final |
 | US14 | As an administrator, I want to see which sensor is stale right now, so that I fix it before the ranking becomes wrong | Should | Release I |
 
@@ -99,12 +99,21 @@ Priority uses MoSCoW. Stage is the milestone the story targets ([workflow.md](wo
 
 ### Story map
 
-| Activity | Set preferences | Find a room | Inspect a room | Monitor the system | Integrate |
-|---|---|---|---|---|---|
-| **Must** | US3, US4, US5 | US1, US2 | | US10, US11, US12, US13 | US15, US16 |
-| **Should** | | US6 | US7 | US14 | |
-| **Could** | US8 | US9 | | | US17 |
-| **Won't (now)** | Room booking, user accounts for end users, native mobile app | | | | |
+![User story map](assets/01-story-map.png)
+*User story map: activities across, stage (priority) down. Source: [story_map.py](diagrams/story_map.py).*
+
+MVP is the end-to-end data slice (sensor, Pi, database, API). Its stories are delivered at API level and with a
+minimal page; the full UIs arrive in Release I.
+
+| Activity | MVP | Release I | Final |
+|---|---|---|---|
+| Set preferences | | Time window (US3), Criteria importance (US4), Desired temperature (US5) | Presets (US8) |
+| Find a room | | Ranked list (US1), Facility filter (US2), Score breakdown (US6) | Accessible rooms (US9) |
+| Inspect a room | Current readings (US7) | | |
+| Monitor the system | Verify input data (US12) | Sensor plots (US10), Disconnection periods (US11), Stale sensors (US14) | Admin login (US13), Room history (US18) |
+| Integrate (APIs) | Input data API (US15) | Ranking API (US16) | Secured API (US17) |
+
+Out of scope for now: room booking, end-user accounts, a native mobile app.
 
 ## 4. Functional requirements
 
@@ -159,6 +168,9 @@ Priority uses MoSCoW. Stage is the milestone the story targets ([workflow.md](wo
 Actors: **End user** (student or teacher), **Administrator**, **Third-party developer**; secondary actors
 **Sensor node**, **Calendar service**, **Facilities service**.
 
+![Use case diagram](assets/02-use-cases.png)
+*Use case diagram. Source: [02-use-cases.puml](diagrams/02-use-cases.puml).*
+
 | ID | Use case | Primary actor | Stories | Requirements |
 |---|---|---|---|---|
 | UC1 | Rank rooms | End user | US1 to US6 | FR4 to FR10, FR12, FR14, FR18 |
@@ -207,7 +219,21 @@ Actors: **End user** (student or teacher), **Administrator**, **Third-party deve
 | Postcondition | The readings are stored with their timestamp |
 | Requirements | FR1, NFR2, NFR3 |
 
-## 7. Traceability
+## 7. Behaviour: sequence diagrams
+
+Participants follow the boundary, control, entity pattern of the course. They are protocol-neutral: the transport of
+Comm. B to D is an open decision.
+
+![Rank rooms](assets/03-seq-rank-rooms.png)
+*UC1 Rank rooms. Source: [03-seq-rank-rooms.puml](diagrams/03-seq-rank-rooms.puml).*
+
+![Report sensor data](assets/04-seq-report-sensor-data.png)
+*UC8 Report sensor data. Source: [04-seq-report-sensor-data.puml](diagrams/04-seq-report-sensor-data.puml).*
+
+![Monitor sensors](assets/05-seq-monitor-sensors.png)
+*UC3 Monitor sensors. Source: [05-seq-monitor-sensors.puml](diagrams/05-seq-monitor-sensors.puml).*
+
+## 8. Traceability
 
 Each story is implemented by a component (owner) and tracked by a milestone. Backlog issues reference story and
 requirement IDs.
@@ -221,7 +247,7 @@ requirement IDs.
 | `frontend/user/` | Charis | US1 to US9, US15, US16 |
 | `frontend/admin/` | Grégoire | US10 to US14, US17 |
 
-## 8. Open points
+## 9. Open points
 
 Tracked as `Decision:` issues, not here: protocol per Comm. link, database choice, criteria and their sources, MCDM
 method (AHP or TOPSIS), boundary between the Pi logic and the decision tree, authentication scheme.

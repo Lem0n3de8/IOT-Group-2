@@ -1,0 +1,43 @@
+@startuml 05-seq-monitor-sensors
+hide footbox
+skinparam shadowing false
+skinparam sequence {
+ArrowColor black
+LifeLineBorderColor #888888
+LifeLineBackgroundColor white
+ParticipantBorderColor #888888
+ParticipantBackgroundColor #E8E7F2
+ActorBorderColor #888888
+}
+actor Administrator
+boundary "UI2" as UI
+control "MonitoringController\n(REST API 1)" as Ctl
+entity "MonitoringService" as Svc
+entity "ReadingRepository" as Repo
+database DB
+
+Administrator -> UI : openDashboard(room, period)
+activate UI
+UI -> Ctl : GET /rooms/{id}/readings?from&to (token)
+activate Ctl
+alt token valid
+  Ctl -> Svc : history(room, period)
+  activate Svc
+  Svc -> Repo : readings(room, period)
+  activate Repo
+  Repo -> DB : SELECT readings
+  DB --> Repo : rows
+  Repo --> Svc : series
+  deactivate Repo
+  Svc -> Svc : findGaps(series, expectedInterval)
+  Svc --> Ctl : series + disconnectionPeriods + staleNow
+  deactivate Svc
+  Ctl --> UI : 200 JSON
+  UI --> Administrator : plots, gaps highlighted, stale sensors listed
+else token missing or invalid
+  Ctl --> UI : 401
+  UI --> Administrator : showLogin()
+end
+deactivate Ctl
+deactivate UI
+@enduml

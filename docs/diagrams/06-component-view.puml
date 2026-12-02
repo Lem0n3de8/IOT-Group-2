@@ -1,0 +1,46 @@
+@startuml 06-component-view
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+package "Room (x3)" {
+  [Sensors\n(temperature, CO2,\nsound, humidity)] as Sensors
+  [Sensor node\n(Arduino)] as Node
+}
+
+package "Raspberry Pi" {
+  [Ingest] as Ingest
+  [Sync] as Sync
+  database "Database" as DB
+  [Ranking logic\n(compliance + MCDM)] as Logic
+  [REST API 1\ninput data] as API1
+  [REST API 2\nranking] as API2
+  [Swagger docs] as Swagger
+}
+
+package "University services" {
+  [Calendar service] as Cal
+  [Facilities service] as Fac
+}
+
+package "Clients" {
+  [UI1 user app] as UI1
+  [UI2 admin dashboard] as UI2
+  [Third-party app] as Third
+}
+
+Sensors --> Node : Comm. A
+Node --> Ingest : Comm. B
+Cal --> Sync : Comm. D
+Fac --> Sync : Comm. C
+Ingest --> DB
+Sync --> DB
+API1 --> DB
+API2 --> Logic
+Logic --> DB
+UI1 --> API2 : Comm. E (REST)
+UI1 --> Swagger
+UI2 --> API1 : Comm. E (REST)
+Third --> API1 : Comm. E (REST)
+Third --> API2 : Comm. E (REST)
+@enduml
