@@ -21,6 +21,7 @@ class SyncService:
                  clock=lambda: datetime.now(timezone.utc), window_days: int = 14) -> None:
         self._rooms, self._facilities, self._calendar, self._clock, self._days = rooms, facilities, calendar, clock, window_days
         self.last_error: str | None = None
+        self.last_ok_at: datetime | None = None  # last time both sources synced (shown in /health)
 
     def sync(self) -> bool:
         errors: list[str] = []
@@ -36,6 +37,8 @@ class SyncService:
         except Exception as exc:
             errors.append(f"calendar: {exc}")
         self.last_error = "; ".join(errors) or None
+        if not errors:
+            self.last_ok_at = self._clock()
         if errors:
             log.warning("sync failed, keeping last good data: %s", self.last_error)
         return not errors

@@ -30,11 +30,19 @@ class Settings:
     intervals: dict[Quantity, int] = field(default_factory=lambda: dict(DEFAULT_INTERVALS))
     max_future_skew_s: int = 300  # reject readings stamped more than this in the future
     max_raw_window_h: int = 24  # API: longer history needs bucketMinutes
+    gap_scan_interval_s: int = 30  # how often silent sensors are looked for
+    sync_interval_s: int = 300  # how often facilities and calendar are pulled
+    simulator_interval_s: int = 60  # how often the simulated node pushes a round (PI_SIMULATOR=1 only)
 
     @staticmethod
     def from_env() -> "Settings":
+        interval = int(os.environ.get("SENSOR_INTERVAL_S", "60"))
         return Settings(
             database_url=os.environ.get("DATABASE_URL"),
             simulator=os.environ.get("PI_SIMULATOR", "0") == "1",
             stale_factor=float(os.environ.get("STALE_FACTOR", "2")),
+            intervals={q: interval for q in Quantity},  # FR21: one knob here; per-sensor values come later
+            gap_scan_interval_s=int(os.environ.get("GAP_SCAN_INTERVAL_S", "30")),
+            sync_interval_s=int(os.environ.get("SYNC_INTERVAL_S", "300")),
+            simulator_interval_s=int(os.environ.get("SIMULATOR_INTERVAL_S", "60")),
         )

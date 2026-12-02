@@ -7,6 +7,7 @@ from app.config import PLAUSIBLE_RANGE, Settings
 from app.domain.models import Quantity, Reading
 from app.ports.sources import Ack, IncomingMessage
 from app.repositories.base import ReadingRepository, RoomRepository
+from app.services.gap_service import GapService
 
 
 log = logging.getLogger(__name__)
@@ -19,8 +20,8 @@ class IngestService:
     """
 
     def __init__(self, readings: ReadingRepository, rooms: RoomRepository, settings: Settings,
-                 clock=lambda: datetime.now(timezone.utc)) -> None:
-        self._readings, self._rooms, self._settings, self._clock = readings, rooms, settings, clock
+                 clock=lambda: datetime.now(timezone.utc), gaps: GapService | None = None) -> None:
+        self._readings, self._rooms, self._settings, self._clock, self._gaps = readings, rooms, settings, clock, gaps
 
     def accept(self, message: IncomingMessage) -> Ack:
         ack = self._accept(message)
@@ -44,8 +45,15 @@ class IngestService:
         low, high = PLAUSIBLE_RANGE[quantity]
         if not (low <= message.value <= high):
             return Ack(False, f"{quantity.value} value {message.value} outside plausible range")
+        stamp = message.timestamp.astimezone(timezone.utc)
         try:
-            self._readings.add(Reading(message.room_id, quantity, message.timestamp.astimezone(timezone.utc), message.value))
+            previous = self._readings.latest(message.room_id).get(quantity)
+            self._readings.add(Reading(message.room_id, quantity, stamp, message.value))
         except Exception as exc:  # storage failure: do not acknowledge, the node retries
             return Ack(False, f"storage error: {type(exc).__name__}")
+        if self._gaps is not None:
+            try:
+                self._gaps.on_reading(message.room_id, quantity, stamp, previous.timestamp if previous else None)
+            except Exception:  # the reading is committed; gap bookkeeping must not undo the acknowledgement
+                log.exception("gap tracking failed for room=%s quantity=%s", message.room_id, quantity.value)
         return Ack(True)

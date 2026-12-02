@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Reading, Room
 
@@ -71,3 +71,18 @@ class ReadingSeriesOut(BaseModel):
         for r in readings:
             by.setdefault(r.quantity, []).append(ReadingPoint(timestamp=r.timestamp, value=r.value))
         return [ReadingSeriesOut(roomId=room_id, quantity=q, unit=UNITS[q], readings=pts) for q, pts in by.items()]
+
+
+class SensorGapOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    roomId: str
+    quantity: Quantity
+    from_: datetime = Field(alias="from")
+    to: datetime | None = None  # null while the sensor is still silent
+
+
+class SensorStatusOut(BaseModel):
+    roomId: str
+    quantity: Quantity
+    lastSeenAt: datetime | None
+    stale: bool

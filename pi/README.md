@@ -50,12 +50,17 @@ tests/           test_architecture.py enforces the dependency rules above
 Each package's `__init__.py` says what belongs there and what must not. Add a feature by following the arrows;
 if a change needs an arrow that is not in the list, change the design first, not the test.
 
-## State of the scaffold
+## State of the service
 
-| Done and tested | Stub with a TODO (issue) |
+| Done and tested | Still to do (issue) |
 |---|---|
 | scoring: compliance, AHP, aggregate | ranking service and `/ranking` (#29, #33) |
 | ingest with validation and ack-after-commit | real ingest transport adapter (after #1) |
-| PostgreSQL repositories and migration runner, tested on a real database | sensor gaps and status (#34) |
-| sync service, simulator, rooms, facilities, events, latest, history | `/criteria` (#4), auth (#45) |
-| contract test against `openapi.yaml` | sync scheduler and `last_sync_at` (#19) |
+| PostgreSQL repositories, migration runner | `/criteria` and the criteria loader (#4) |
+| sync service and scheduler, simulator that keeps pushing | auth (#45) |
+| sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
+| API 1 routes, contract test, OpenAPI validity, CI workflow | linting and static analysis in CI (#36) |
+
+Background jobs run in the app's lifespan (`app/scheduler.py`): gap scan every 30 s, facilities and calendar sync every
+5 min, and, with `PI_SIMULATOR=1`, a simulated sensor round every minute. Intervals are environment settings
+(`.env.example`).

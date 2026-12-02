@@ -67,3 +67,20 @@ class Profile:
     b: float | None = None
     c: float | None = None
     d: float | None = None
+
+
+@dataclass(frozen=True)
+class SensorGap:
+    """A period without readings from one sensor. ``end`` is None while the sensor is still silent."""
+
+    room_id: str
+    quantity: Quantity
+    start: datetime
+    end: datetime | None
+
+
+@dataclass(frozen=True)
+class SensorSeen:
+    room_id: str
+    quantity: Quantity
+    last_seen: datetime

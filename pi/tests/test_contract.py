@@ -35,3 +35,9 @@ def test_app_parameters_match_the_contract():
     expected = operations(CONTRACT)
     diffs = {k: (sorted(expected[k]), sorted(actual[k])) for k in expected if expected[k] != actual[k]}
     assert not diffs, f"parameter mismatch (contract, app): {diffs}"
+
+
+def test_the_contract_is_valid_openapi():
+    from openapi_spec_validator import validate
+
+    validate(CONTRACT)
