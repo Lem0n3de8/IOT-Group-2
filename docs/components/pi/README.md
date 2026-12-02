@@ -27,8 +27,8 @@ scores and ranks rooms, and serves both REST APIs. Hardware and limits: [hardwar
 
 ## Decisions
 
-Database [#3](https://github.com/Lem0n3de8/IOT-Group-2/issues/3), Pi stack and packaging
-[#8](https://github.com/Lem0n3de8/IOT-Group-2/issues/8), authentication
+Decided (see [architecture.md](../../architecture.md) section 4.1): Python with FastAPI (D13), PostgreSQL (D14),
+Docker Compose (D15). Data flows: [data-flow.md](../../data-flow.md). Authentication is still open:
 [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7).
 
 ## Contribution to the report

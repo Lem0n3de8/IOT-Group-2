@@ -173,6 +173,10 @@ reading is flagged (process view: failure handling). All four views give the sam
 | D10 | Timestamps are UTC, ISO 8601, and the Pi runs NTP | Local time | No daylight-saving errors; correct calendar comparison | Convert for display |
 | D11 | Rankings are public; admin features require login; JWT on the APIs is a bonus | Login for everyone | Simplest path for end users | Open read access |
 | D12 | Interfaces are written down before code depends on them | Agree in chat | Six people can work in parallel | Up-front work |
+| D13 | The Pi service is written in Python with FastAPI; pydantic models for every request and response | Spring Boot, Node.js | OpenAPI and Swagger generated from the code, light on a Pi 4, numpy for the AHP maths | Runtime typing; kept in check with strict models and a contract test |
+| D14 | PostgreSQL stores readings (indexed by sensor and time), gaps, facilities and events | SQLite, InfluxDB, MongoDB | Relational plus good time-range queries, mature, readable by dashboards | A service to run; about the memory budget of the Pi |
+| D15 | The Pi service, database and broker (if any) run with Docker Compose | systemd, scripts | One command to start, same on a laptop and the Pi | Needs a 64-bit OS image; some extra memory |
+| D16 | Data moves by the rules of [data-flow.md](data-flow.md): the node pushes, the Pi pulls the web services, clients pull from the Pi, offline hand-offs go through the repository | Direct links between components | Clear ownership; no component needs another's code at runtime | The Pi is the hub of every flow |
 
 ### 4.2 Deviations we accept
 
@@ -194,6 +198,6 @@ contract.
 
 ### 4.4 Open decisions
 
-Tracked as `Decision:` issues. Not decided here: transport per link (Comm. A to D), database, criteria and their
-sources, aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, authentication
-scheme, implementation language and framework of the Pi, packaging and deployment on the Pi.
+Tracked as `Decision:` issues. Not decided here: transport per link (Comm. A to D), criteria and their sources,
+aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, authentication scheme,
+frontend stack.

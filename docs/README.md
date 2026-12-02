@@ -4,6 +4,7 @@
 |---|---|---|
 | [project-brief.md](project-brief.md) | The course brief merged with the lecturer's annotations: architecture zones, tasks T1-T6, team roles | whole team |
 | [requirements.md](requirements.md) | Scenario, stakeholders, user stories, story map, functional and non-functional requirements, use cases, traceability to components | whole team |
+| [data-flow.md](data-flow.md) | Who gives what to whom, who initiates, format, frequency, failure behaviour | whole team |
 | [architecture.md](architecture.md) | Quality attributes, patterns, 4+1 views, decision log | whole team |
 | [deliverables.md](deliverables.md) | What the report and the pitch must contain, and the dates | whole team |
 | [workflow.md](workflow.md) | Branches, pull requests, project board, definition of done | whole team |
