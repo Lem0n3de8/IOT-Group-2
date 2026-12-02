@@ -28,7 +28,7 @@ See [deliverables.md](deliverables.md) for what each deliverable must contain.
 
 ## 3. System architecture
 
-![Architecture](images/image.png)
+![Architecture overview, figure 1 of the brief with the zone numbers](resources/architecture-overview.png)
 
 The figure is split into six zones. Communication links are named Comm. A–E.
 
