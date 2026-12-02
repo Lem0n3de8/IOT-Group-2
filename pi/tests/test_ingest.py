@@ -1,0 +1,53 @@
+from datetime import datetime, timedelta, timezone
+
+from app.adapters.simulator import ROOMS, SimulatedFacilities
+from app.config import Settings
+from app.ports.sources import IncomingMessage
+from app.repositories.memory import MemoryReadingRepository, MemoryRoomRepository
+from app.services.ingest_service import IngestService
+
+NOW = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
+
+
+def make(readings=None):
+    rooms = MemoryRoomRepository()
+    rooms.replace_rooms(*SimulatedFacilities().fetch())
+    readings = readings or MemoryReadingRepository()
+    return IngestService(readings, rooms, Settings(), clock=lambda: NOW), readings
+
+
+def msg(**kw):
+    base = dict(room_id="room-a", quantity="temperature", timestamp=NOW, value=21.0)
+    return IncomingMessage(**{**base, **kw})
+
+
+def test_valid_message_is_stored_and_acknowledged():
+    svc, repo = make()
+    assert svc.accept(msg()).accepted
+    assert repo.latest("room-a")
+
+
+def test_invalid_messages_are_rejected_and_not_stored():
+    svc, repo = make()
+    for bad in (msg(quantity="radon"), msg(room_id="nope"), msg(value=500.0),
+                msg(timestamp=NOW + timedelta(hours=1)), msg(timestamp=NOW.replace(tzinfo=None)), msg(kind="alert")):
+        ack = svc.accept(bad)
+        assert not ack.accepted and ack.reason
+    assert repo.latest("room-a") == {}
+
+
+def test_storage_failure_is_never_acknowledged():
+    class Broken(MemoryReadingRepository):
+        def add(self, reading):
+            raise OSError("disk full")
+
+    svc, _ = make(Broken())
+    ack = svc.accept(msg())
+    assert not ack.accepted and "storage" in ack.reason
+
+
+def test_timestamps_are_normalised_to_utc():
+    svc, repo = make()
+    plus1 = timezone(timedelta(hours=1))
+    svc.accept(msg(timestamp=datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc).astimezone(plus1)))
+    assert repo.latest("room-a")[list(repo.latest("room-a"))[0]].timestamp.utcoffset() == timedelta(0)

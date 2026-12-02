@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room
+
+
+class MemoryReadingRepository:
+    def __init__(self) -> None:
+        self._rows: list[Reading] = []
+
+    def add(self, reading: Reading) -> None:
+        self._rows.append(reading)
+
+    def latest(self, room_id: str) -> dict[Quantity, Reading]:
+        out: dict[Quantity, Reading] = {}
+        for r in self._rows:
+            if r.room_id == room_id and (r.quantity not in out or r.timestamp > out[r.quantity].timestamp):
+                out[r.quantity] = r
+        return out
+
+    def between(self, room_id, quantity, start: datetime, end: datetime) -> list[Reading]:
+        return sorted(
+            (r for r in self._rows
+             if r.room_id == room_id and (quantity is None or r.quantity == quantity) and start <= r.timestamp <= end),
+            key=lambda r: r.timestamp,
+        )
+
+
+class MemoryRoomRepository:
+    def __init__(self) -> None:
+        self._rooms: dict[str, Room] = {}
+        self._facilities: dict[str, list[Facility]] = {}
+        self._events: list[CalendarEvent] = []
+
+    def rooms(self) -> list[Room]:
+        return list(self._rooms.values())
+
+    def room(self, room_id: str) -> Room | None:
+        return self._rooms.get(room_id)
+
+    def facilities(self, room_id: str) -> list[Facility]:
+        return list(self._facilities.get(room_id, []))
+
+    def events(self, room_id: str, start: datetime, end: datetime) -> list[CalendarEvent]:
+        return sorted(
+            (e for e in self._events if e.room_id == room_id and e.end > start and e.start < end),
+            key=lambda e: e.start,
+        )
+
+    def replace_rooms(self, rooms: list[Room], facilities: dict[str, list[Facility]]) -> None:
+        self._rooms = {r.id: r for r in rooms}
+        self._facilities = {k: list(v) for k, v in facilities.items()}
+
+    def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
+        self._events = [e for e in self._events if not (e.end > start and e.start < end)] + list(events)

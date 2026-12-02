@@ -1,0 +1,40 @@
+"""Configuration from the environment (NFR15). No secrets in code, none in git: use ``.env`` (ignored)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+from app.domain.models import Quantity
+
+# Expected reporting interval per quantity, in seconds (FR21). A sensor is stale after
+# ``stale_factor`` x its interval (docs/diagrams/09-state-sensor-status.puml).
+DEFAULT_INTERVALS: dict[Quantity, int] = {q: 60 for q in Quantity}
+
+# Plausible ranges used to reject nonsense messages at ingest.
+PLAUSIBLE_RANGE: dict[Quantity, tuple[float, float]] = {
+    Quantity.TEMPERATURE: (-30.0, 60.0),
+    Quantity.CO2: (250.0, 10000.0),
+    Quantity.HUMIDITY: (0.0, 100.0),
+    Quantity.SOUND: (20.0, 140.0),
+    Quantity.LIGHT: (0.0, 120000.0),
+    Quantity.PRESSURE: (800.0, 1100.0),
+    Quantity.AIR_QUALITY: (0.0, 1000.0),
+}
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str = "postgresql://roomrank:roomrank@db:5432/roomrank"
+    simulator: bool = True  # seed demo data and run without hardware (decision D6)
+    stale_factor: float = 2.0
+    intervals: dict[Quantity, int] = field(default_factory=lambda: dict(DEFAULT_INTERVALS))
+    max_future_skew_s: int = 300  # reject readings stamped more than this in the future
+    max_raw_window_h: int = 24  # API: longer history needs bucketMinutes
+
+    @staticmethod
+    def from_env() -> "Settings":
+        return Settings(
+            database_url=os.environ.get("DATABASE_URL", Settings.database_url),
+            simulator=os.environ.get("PI_SIMULATOR", "1") == "1",
+            stale_factor=float(os.environ.get("STALE_FACTOR", "2")),
+        )

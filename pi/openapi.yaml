@@ -421,12 +421,13 @@ components:
           description: The standard and clause that support the default profile.
     Profile:
       type: object
-      description: Trapezoid. 0 below a and above d, 1 between b and c, linear in between. Null a or d makes a ramp.
-      required: [b, c]
+      description: |
+        Trapezoid (a, b, c, d): 0 below a and above d, 1 between b and c, linear in between. A null value leaves
+        that side open: null a or b means no lower limit, null c or d means no upper limit (a one-sided ramp).
       properties:
         a: { type: number, nullable: true }
-        b: { type: number }
-        c: { type: number }
+        b: { type: number, nullable: true }
+        c: { type: number, nullable: true }
         d: { type: number, nullable: true }
     Contribution:
       type: object
