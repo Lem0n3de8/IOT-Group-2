@@ -1,10 +1,19 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Annotated
 
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel
 
 from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Reading, Room
+
+
+def _as_utc(value: datetime) -> datetime:
+    """The API speaks UTC (NFR14). A timestamp without offset is read as UTC, one with an offset is converted."""
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+UtcDatetime = Annotated[datetime, AfterValidator(_as_utc)]
 
 
 class RoomOut(BaseModel):

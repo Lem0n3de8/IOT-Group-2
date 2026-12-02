@@ -11,7 +11,7 @@ Docker Compose (decisions D13 to D15). The API contract is [openapi.yaml](openap
 cd pi
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-PI_SIMULATOR=1 uvicorn app.main:app --reload     # http://localhost:8000/docs, demo data, no hardware needed
+PI_SIMULATOR=1 uvicorn app.main:create_app --factory --reload   # http://localhost:8000/docs, demo data, no hardware
 python -m pytest                                  # unit, API, contract and architecture tests
 ```
 

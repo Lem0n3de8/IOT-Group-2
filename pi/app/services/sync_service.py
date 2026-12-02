@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from app.ports.sources import CalendarSource, FacilitiesSource
 from app.repositories.base import RoomRepository
+
+
+log = logging.getLogger(__name__)
 
 
 class SyncService:
@@ -19,18 +23,19 @@ class SyncService:
         self.last_error: str | None = None
 
     def sync(self) -> bool:
-        ok = True
+        errors: list[str] = []
         try:
             rooms, facilities = self._facilities.fetch()
             self._rooms.replace_rooms(rooms, facilities)
         except Exception as exc:  # keep the last good data
-            self.last_error, ok = f"facilities: {exc}", False
+            errors.append(f"facilities: {exc}")
         try:
             start = self._clock()
             end = start + timedelta(days=self._days)
             self._rooms.replace_events(self._calendar.fetch(start, end), start, end)
         except Exception as exc:
-            self.last_error, ok = f"calendar: {exc}", False
-        if ok:
-            self.last_error = None
-        return ok
+            errors.append(f"calendar: {exc}")
+        self.last_error = "; ".join(errors) or None
+        if errors:
+            log.warning("sync failed, keeping last good data: %s", self.last_error)
+        return not errors

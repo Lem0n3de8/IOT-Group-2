@@ -24,8 +24,8 @@ PLAUSIBLE_RANGE: dict[Quantity, tuple[float, float]] = {
 
 @dataclass(frozen=True)
 class Settings:
-    database_url: str = "postgresql://roomrank:roomrank@db:5432/roomrank"
-    simulator: bool = True  # seed demo data and run without hardware (decision D6)
+    database_url: str | None = None  # from DATABASE_URL; never a default credential in code
+    simulator: bool = False  # PI_SIMULATOR=1 seeds demo data and runs without hardware (decision D6)
     stale_factor: float = 2.0
     intervals: dict[Quantity, int] = field(default_factory=lambda: dict(DEFAULT_INTERVALS))
     max_future_skew_s: int = 300  # reject readings stamped more than this in the future
@@ -34,7 +34,7 @@ class Settings:
     @staticmethod
     def from_env() -> "Settings":
         return Settings(
-            database_url=os.environ.get("DATABASE_URL", Settings.database_url),
-            simulator=os.environ.get("PI_SIMULATOR", "1") == "1",
+            database_url=os.environ.get("DATABASE_URL"),
+            simulator=os.environ.get("PI_SIMULATOR", "0") == "1",
             stale_factor=float(os.environ.get("STALE_FACTOR", "2")),
         )

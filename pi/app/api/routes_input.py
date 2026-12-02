@@ -1,13 +1,15 @@
 """API 1: input data (tag ``API 1 - Input data``). Routes marked admin follow decision #7."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import Container, container, require_admin
 from app.api.errors import ApiError, not_implemented
-from app.api.schemas import (CalendarEventOut, FacilityOut, LatestReadingOut, ReadingSeriesOut, RoomOut)
+from app.api.schemas import (CalendarEventOut, FacilityOut, LatestReadingOut, ReadingSeriesOut, RoomOut,
+                             UtcDatetime)
 from app.domain.models import UNITS, Quantity
 
 router = APIRouter(prefix="/api/v1", tags=["API 1 - Input data"])
@@ -26,7 +28,7 @@ def get_facilities(roomId: str, c: Container = Depends(container)):
 
 
 @router.get("/rooms/{roomId}/events", response_model=list[CalendarEventOut])
-def get_events(roomId: str, start: datetime = Query(alias="from"), end: datetime = Query(alias="to"),
+def get_events(roomId: str, start: Annotated[UtcDatetime, Query(alias="from")], end: Annotated[UtcDatetime, Query(alias="to")],
                c: Container = Depends(container)):
     _check_window(start, end)
     return [CalendarEventOut.of(e) for e in c.catalog.events(roomId, start, end)]
@@ -40,7 +42,7 @@ def get_latest_readings(roomId: str, c: Container = Depends(container)):
 
 
 @router.get("/rooms/{roomId}/readings", response_model=list[ReadingSeriesOut], dependencies=[Depends(require_admin)])
-def get_readings(roomId: str, start: datetime = Query(alias="from"), end: datetime = Query(alias="to"),
+def get_readings(roomId: str, start: Annotated[UtcDatetime, Query(alias="from")], end: Annotated[UtcDatetime, Query(alias="to")],
                  quantity: Quantity | None = None, bucketMinutes: int | None = Query(None, ge=1, le=1440),
                  c: Container = Depends(container)):
     c.catalog.require_room(roomId)
@@ -53,7 +55,7 @@ def get_readings(roomId: str, start: datetime = Query(alias="from"), end: dateti
 
 
 @router.get("/rooms/{roomId}/gaps", dependencies=[Depends(require_admin)])
-def get_sensor_gaps(roomId: str, start: datetime = Query(alias="from"), end: datetime = Query(alias="to")):
+def get_sensor_gaps(roomId: str, start: Annotated[UtcDatetime, Query(alias="from")], end: Annotated[UtcDatetime, Query(alias="to")]):
     raise not_implemented("#34")
 
 
@@ -62,7 +64,7 @@ def get_sensor_status():
     raise not_implemented("#34")
 
 
-def _check_window(start: datetime, end: datetime) -> None:
+def _check_window(start, end) -> None:
     if end <= start:
         raise ApiError(400, "invalid_parameter", "'to' must be after 'from'")
     if end - start > MAX_WINDOW:

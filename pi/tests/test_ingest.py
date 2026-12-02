@@ -51,3 +51,9 @@ def test_timestamps_are_normalised_to_utc():
     plus1 = timezone(timedelta(hours=1))
     svc.accept(msg(timestamp=datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc).astimezone(plus1)))
     assert repo.latest("room-a")[list(repo.latest("room-a"))[0]].timestamp.utcoffset() == timedelta(0)
+
+
+def test_a_retried_message_is_stored_once():
+    svc, repo = make()
+    assert svc.accept(msg()).accepted and svc.accept(msg()).accepted
+    assert len(repo.between("room-a", None, NOW - timedelta(hours=1), NOW + timedelta(hours=1))) == 1

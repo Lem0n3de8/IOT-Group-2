@@ -20,7 +20,7 @@ THIRD_PARTY = {
     "adapters": set(),
     "repositories": {"psycopg"},
     "services": set(),
-    "api": {"fastapi", "pydantic"},
+    "api": {"fastapi", "pydantic", "starlette"},
 }
 
 

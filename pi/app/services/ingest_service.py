@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from app.config import PLAUSIBLE_RANGE, Settings
 from app.domain.models import Quantity, Reading
 from app.ports.sources import Ack, IncomingMessage
 from app.repositories.base import ReadingRepository, RoomRepository
+
+
+log = logging.getLogger(__name__)
 
 
 class IngestService:
@@ -19,6 +23,12 @@ class IngestService:
         self._readings, self._rooms, self._settings, self._clock = readings, rooms, settings, clock
 
     def accept(self, message: IncomingMessage) -> Ack:
+        ack = self._accept(message)
+        if not ack.accepted:
+            log.warning("rejected message room=%s quantity=%s: %s", message.room_id, message.quantity, ack.reason)
+        return ack
+
+    def _accept(self, message: IncomingMessage) -> Ack:
         if message.kind != "reading":
             return Ack(False, "unsupported kind (alerts come with the emergency module)")
         try:

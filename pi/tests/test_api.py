@@ -50,3 +50,35 @@ def test_planned_routes_say_so():
         r = client.get(path)
         assert r.status_code == 501 and r.json()["code"] == "not_implemented"
     assert client.post("/api/v1/auth/login").status_code == 501
+
+
+def test_timestamp_without_offset_is_read_as_utc_not_a_crash():
+    r = client.get("/api/v1/rooms/room-c/events", params={"from": "2026-12-10T10:00:00", "to": "2026-12-11T10:00:00"})
+    assert r.status_code == 200
+    mixed = client.get("/api/v1/rooms/room-c/events", params={"from": "2026-12-10T10:00:00", "to": "2026-12-11T10:00:00Z"})
+    assert mixed.status_code == 200
+
+
+def test_invalid_parameters_are_400_with_the_documented_body():
+    for params in ({"from": "2026-12-10T10:00:00Z", "to": "2026-12-10T11:00:00Z", "quantity": "radon"},
+                   {"from": "2026-12-10T10:00:00Z", "to": "2026-12-10T11:00:00Z", "bucketMinutes": 0},
+                   {"from": "yesterday", "to": "now"}):
+        r = client.get("/api/v1/rooms/room-a/readings", params=params)
+        assert r.status_code == 400 and set(r.json()) == {"code", "message"}
+    assert client.get("/api/v1/rooms/room-a/events").status_code == 400  # missing from/to
+
+
+def test_reversed_and_oversized_windows_are_400():
+    t = "2026-12-10T10:00:00Z"
+    assert client.get("/api/v1/rooms/room-a/events", params={"from": t, "to": "2026-12-09T10:00:00Z"}).status_code == 400
+    assert client.get("/api/v1/rooms/room-a/events", params={"from": t, "to": "2028-12-10T10:00:00Z"}).status_code == 400
+
+
+def test_unknown_route_has_the_same_error_shape():
+    r = client.get("/api/v1/nothing")
+    assert r.status_code == 404 and set(r.json()) == {"code", "message"}
+
+
+def test_ranking_stub_validates_its_parameters():
+    assert client.get("/api/v1/ranking", params={"slotMinutes": 5}).status_code == 400
+    assert client.get("/api/v1/ranking", params={"minSeats": 10, "facility": ["projector", "chair:10"]}).status_code == 501

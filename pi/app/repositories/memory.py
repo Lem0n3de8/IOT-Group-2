@@ -10,7 +10,10 @@ class MemoryReadingRepository:
         self._rows: list[Reading] = []
 
     def add(self, reading: Reading) -> None:
-        self._rows.append(reading)
+        # Same key as the database (sensor, timestamp): a retried message is stored once.
+        if not any(r.room_id == reading.room_id and r.quantity == reading.quantity
+                   and r.timestamp == reading.timestamp for r in self._rows):
+            self._rows.append(reading)
 
     def latest(self, room_id: str) -> dict[Quantity, Reading]:
         out: dict[Quantity, Reading] = {}

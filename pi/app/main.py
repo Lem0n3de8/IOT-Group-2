@@ -1,7 +1,7 @@
 """Composition root: the only place that wires adapters, repositories, services and routes together."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import logging
 
 from fastapi import FastAPI
 
@@ -18,8 +18,12 @@ from app.services.sync_service import SyncService
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    """Application factory. Run with ``uvicorn app.main:create_app --factory`` (nothing happens at import time)."""
     settings = settings or Settings.from_env()
-    # TODO issue #15: choose PostgreSQL repositories here when ``settings.database_url`` is reachable.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # TODO issue #15: choose PostgreSQL repositories here when ``settings.database_url`` is set.
+    if settings.database_url is None:
+        logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
     readings, rooms = MemoryReadingRepository(), MemoryRoomRepository()
     sync = SyncService(rooms, SimulatedFacilities(), SimulatedCalendar())
     ingest = IngestService(readings, rooms, settings)
@@ -46,5 +50,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     return app
 
-
-app = create_app() if __name__ != "__main__" else None
