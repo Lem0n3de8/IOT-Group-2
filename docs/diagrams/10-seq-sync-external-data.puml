@@ -1,0 +1,41 @@
+@startuml 10-seq-sync-external-data
+hide footbox
+skinparam shadowing false
+skinparam sequence {
+ArrowColor black
+LifeLineBorderColor #888888
+LifeLineBackgroundColor white
+ParticipantBorderColor #888888
+ParticipantBackgroundColor #E8E7F2
+}
+control "Scheduler" as Sch
+entity "SyncService" as Sync
+boundary "FacilitiesSource\n/ CalendarSource (port)" as Port
+participant "Web service\n(Comm. C / D)" as WS
+entity "RoomRepository" as Repo
+database DB
+
+Sch -> Sync : run(interval elapsed)
+activate Sync
+loop for each source
+  Sync -> Port : fetch()
+  activate Port
+  Port -> WS : GET payload
+  alt service answers and payload is valid
+    WS --> Port : JSON
+    Port --> Sync : facilities / events
+    Sync -> Repo : upsert(items, fetchedAt)
+    activate Repo
+    Repo -> DB : INSERT ... ON CONFLICT UPDATE
+    DB --> Repo : ok
+    Repo --> Sync : saved
+    deactivate Repo
+  else timeout, error or invalid payload
+    WS --> Port : error
+    Port --> Sync : failure(reason)
+    Sync -> Sync : keep last good data, log, retry next interval
+  end
+  deactivate Port
+end
+deactivate Sync
+@enduml

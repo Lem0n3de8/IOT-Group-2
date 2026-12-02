@@ -1,0 +1,17 @@
+@startuml 09-state-sensor-status
+skinparam shadowing false
+hide empty description
+
+[*] --> Unknown : sensor registered
+Unknown --> Online : first reading accepted
+Online --> Online : reading accepted
+Online --> Stale : no reading within 2 x expected interval\n/ open SensorGap(from = last reading)
+Stale --> Online : reading accepted\n/ close SensorGap(to = now)
+Stale --> Stale : still silent
+
+note right of Stale
+  Ranking flags the room and never counts
+  the old value as compliant (FR18).
+  UI2 lists the sensor (US14).
+end note
+@enduml

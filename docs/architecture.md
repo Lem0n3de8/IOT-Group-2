@@ -199,5 +199,6 @@ contract.
 ### 4.4 Open decisions
 
 Tracked as `Decision:` issues. Not decided here: transport per link (Comm. A to D), criteria and their sources,
-aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, authentication scheme,
-frontend stack.
+aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, how future time slots
+are scored (current, historical or predicted conditions), data retention on the Pi, authentication scheme, frontend
+stack.

@@ -1,0 +1,26 @@
+@startuml 11-data-flow
+skinparam shadowing false
+left to right direction
+
+rectangle "Sensor node" as Node
+rectangle "Facilities service" as Fac
+rectangle "Calendar service" as Cal
+rectangle "Raspberry Pi\n(owns storage)" as Pi
+rectangle "UI1" as UI1
+rectangle "UI2" as UI2
+rectangle "Third parties" as Third
+rectangle "Daniel\n(criteria, model)" as ML
+
+Node -[#2E7D32]-> Pi : F1 readings, alerts\n(node pushes, Pi acks)
+Pi -[#1565C0]-> Fac : F2 pull
+Pi -[#1565C0]-> Cal : F3 pull
+UI1 -[#1565C0]-> Pi : F4 request
+UI2 -[#1565C0]-> Pi : F5 request
+Third -[#1565C0]-> Pi : F6 request
+ML -[#1565C0]-> Pi : F7 dataset export (request)
+ML -[#6A1B9A]-> Pi : F8 criteria + model\nvia repository (PR)
+
+legend right
+  green = push, blue = pull / request, purple = offline hand-off
+endlegend
+@enduml
