@@ -57,4 +57,4 @@ Each component folder has a `README.md` with its owner, purpose and interfaces.
 
 Fill in the GitHub handles as they are confirmed. Issues are assigned by this table.
 
-<img src="docs/images/image.png" width="1100">
+<img src="docs/resources/architecture-overview.png" width="1100">
