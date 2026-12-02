@@ -1,0 +1,56 @@
+@startuml 12-er-diagram
+skinparam shadowing false
+hide circle
+skinparam linetype ortho
+
+entity room {
+  * id : text <<PK>>
+  --
+  name : text
+  capacity : int
+  accessible : bool
+}
+entity facility {
+  * room_id : text <<PK, FK>>
+  * type : text <<PK>>
+  --
+  quantity : int
+}
+entity sensor {
+  * id : bigint <<PK>>
+  --
+  room_id : text <<FK>>
+  quantity : text
+  expected_interval_s : int
+}
+entity reading {
+  * sensor_id : bigint <<PK, FK>>
+  * ts : timestamptz <<PK>>
+  --
+  value : double
+}
+entity sensor_gap {
+  * id : bigint <<PK>>
+  --
+  sensor_id : bigint <<FK>>
+  from_ts : timestamptz
+  to_ts : timestamptz <<null while silent>>
+}
+entity calendar_event {
+  * room_id : text <<PK, FK>>
+  * start_ts : timestamptz <<PK>>
+  * end_ts : timestamptz <<PK>>
+}
+entity source_sync {
+  * source : text <<PK>>
+  --
+  last_ok_at : timestamptz
+  last_error : text
+}
+
+room ||--o{ facility
+room ||--o{ sensor
+room ||--o{ calendar_event
+sensor ||--o{ reading
+sensor ||--o{ sensor_gap
+@enduml

@@ -22,3 +22,5 @@ build/
 
 # Arduino / PlatformIO
 .pio/
+.pytest_cache/
+*.egg-info/
