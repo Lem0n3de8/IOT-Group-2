@@ -1,0 +1,455 @@
+openapi: 3.0.3
+info:
+  title: RoomRank API
+  version: 0.1.0-draft
+  description: |
+    Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
+    against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
+    client (UI1, UI2).
+
+    Two sets of endpoints:
+
+    * **API 1 (`/api/v1`)**: all input data of the system: sensor values, room facilities, calendar events.
+    * **API 2 (`/api/v2`)**: the results: the room ranking. The user's needs and preferences are query parameters.
+
+    Conventions: JSON only, timestamps are ISO 8601 in UTC, quantities use the units of the `Quantity` schema.
+    Endpoints are public. Token protection (JWT, bonus) is described under `Auth` and marked per operation.
+    Calendar events never contain personal names.
+servers:
+  - url: http://localhost:8000
+    description: Local development (simulator)
+tags:
+  - name: API 1 - Input data
+  - name: API 2 - Ranking
+  - name: Auth
+    description: Bonus. Admin login, issues a JWT.
+  - name: System
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Liveness and data freshness
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  lastReadingAt: { type: string, format: date-time, nullable: true }
+                  lastSyncAt: { type: string, format: date-time, nullable: true }
+  /api/v1/rooms:
+    get:
+      tags: [API 1 - Input data]
+      summary: List rooms
+      operationId: listRooms
+      responses:
+        '200':
+          description: All instrumented rooms
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Room' }
+  /api/v1/rooms/{roomId}/readings:
+    get:
+      tags: [API 1 - Input data]
+      summary: Sensor values of a room over a period
+      operationId: getReadings
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+        - name: quantity
+          in: query
+          description: One quantity; all four when omitted.
+          schema: { $ref: '#/components/schemas/Quantity' }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: bucketMinutes
+          in: query
+          description: Average values into buckets of this many minutes (for plots). Raw values when omitted.
+          schema: { type: integer, minimum: 1, maximum: 1440 }
+      responses:
+        '200':
+          description: One series per quantity
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ReadingSeries' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/rooms/{roomId}/readings/latest:
+    get:
+      tags: [API 1 - Input data]
+      summary: Latest value per quantity, with a stale flag
+      operationId: getLatestReadings
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+      responses:
+        '200':
+          description: Latest reading of each quantity
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LatestReading' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/rooms/{roomId}/gaps:
+    get:
+      tags: [API 1 - Input data]
+      summary: Periods in which a sensor was disconnected
+      operationId: getSensorGaps
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Gaps, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SensorGap' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/rooms/{roomId}/facilities:
+    get:
+      tags: [API 1 - Input data]
+      summary: Facilities of a room
+      operationId: getFacilities
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+      responses:
+        '200':
+          description: Facilities
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Facility' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/rooms/{roomId}/events:
+    get:
+      tags: [API 1 - Input data]
+      summary: Calendar events of a room over a period
+      operationId: getEvents
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Events, earliest first. Time and room only.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CalendarEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/sensors/status:
+    get:
+      tags: [API 1 - Input data]
+      summary: Which sensors are stale right now
+      operationId: getSensorStatus
+      responses:
+        '200':
+          description: One entry per sensor
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SensorStatus' }
+  /api/v2/ranking:
+    get:
+      tags: [API 2 - Ranking]
+      summary: Rank the free rooms for a user
+      description: |
+        Filters rooms by facilities, seats and calendar, scores the remaining rooms and returns them best first.
+        Every parameter is optional; with none, the default profiles and equal weights apply.
+
+        `compare` encodes the Saaty pairwise matrix, one comparison per entry: `temperature:co2:3` means
+        temperature is 3 times as important as CO2 (the reciprocal is implied). Values are 1/9 to 9, written as a
+        number (`3`) or a fraction (`1/5`).
+
+        `profile` replaces the desired profile of one criterion for this request only:
+        `temperature:18,19,21,23` is the trapezoid (a, b, c, d). A one-sided ramp uses an empty value, for example
+        `temperature:20,23,,`.
+      operationId: getRanking
+      parameters:
+        - name: facility
+          in: query
+          description: Required facility type, repeatable. Use `type:minQuantity` to require a quantity, for example `projector` or `chair:10`.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - name: minSeats
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: from
+          in: query
+          description: Start of the time window. Defaults to now.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: End of the time window. Defaults to 48 hours after `from`.
+          schema: { type: string, format: date-time }
+        - name: slotMinutes
+          in: query
+          description: Length of the slot the room must be free for.
+          schema: { type: integer, minimum: 15, maximum: 480, default: 60 }
+        - name: compare
+          in: query
+          description: Saaty comparison `criterionA:criterionB:value`, repeatable.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - name: profile
+          in: query
+          description: Desired-profile override `criterion:a,b,c,d`, repeatable.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - name: accessible
+          in: query
+          description: Only rooms marked accessible (extra feature).
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Ranking, best first. Empty `rooms` explains itself in `emptyReason`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ranking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/v2/criteria:
+    get:
+      tags: [API 2 - Ranking]
+      summary: Criteria and their default desired profiles
+      description: Lets a client draw the profile editor and show the source of every threshold.
+      operationId: listCriteria
+      responses:
+        '200':
+          description: One entry per criterion
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Criterion' }
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Admin login (bonus)
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Short-lived token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expiresAt]
+                properties:
+                  token: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Required on admin routes once token protection (bonus) is on. Not required today.
+  parameters:
+    RoomId:
+      name: roomId
+      in: path
+      required: true
+      schema: { type: string, example: room-a }
+    From:
+      name: from
+      in: query
+      required: true
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      required: true
+      schema: { type: string, format: date-time }
+  responses:
+    BadRequest:
+      description: Invalid parameter
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Unknown room
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Quantity:
+      type: string
+      enum: [temperature, co2, humidity, sound]
+      description: "Units: temperature in °C, co2 in ppm, humidity in % relative, sound in dB(A)."
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: invalid_parameter }
+        message: { type: string }
+    Room:
+      type: object
+      required: [id, name, capacity]
+      properties:
+        id: { type: string, example: room-a }
+        name: { type: string, example: Room A }
+        capacity: { type: integer, example: 24 }
+        accessible: { type: boolean }
+    Facility:
+      type: object
+      required: [type, quantity]
+      properties:
+        type: { type: string, example: projector }
+        quantity: { type: integer, example: 1 }
+    Reading:
+      type: object
+      required: [timestamp, value]
+      properties:
+        timestamp: { type: string, format: date-time }
+        value: { type: number }
+    ReadingSeries:
+      type: object
+      required: [roomId, quantity, unit, readings]
+      properties:
+        roomId: { type: string }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        unit: { type: string, example: "°C" }
+        readings:
+          type: array
+          items: { $ref: '#/components/schemas/Reading' }
+    LatestReading:
+      type: object
+      required: [quantity, unit, value, timestamp, stale]
+      properties:
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        unit: { type: string }
+        value: { type: number }
+        timestamp: { type: string, format: date-time }
+        stale:
+          type: boolean
+          description: True when the sensor has not reported within its expected interval.
+    SensorGap:
+      type: object
+      required: [roomId, quantity, from]
+      properties:
+        roomId: { type: string }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        from: { type: string, format: date-time }
+        to:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null while the sensor is still disconnected.
+    SensorStatus:
+      type: object
+      required: [roomId, quantity, stale]
+      properties:
+        roomId: { type: string }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        lastSeenAt: { type: string, format: date-time, nullable: true }
+        stale: { type: boolean }
+    CalendarEvent:
+      type: object
+      required: [roomId, start, end]
+      description: Time and room only. No title, no organiser, no names.
+      properties:
+        roomId: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+    Criterion:
+      type: object
+      required: [name, unit, profile, source]
+      properties:
+        name: { $ref: '#/components/schemas/Quantity' }
+        unit: { type: string }
+        profile: { $ref: '#/components/schemas/Profile' }
+        source:
+          type: string
+          description: The standard and clause that support the default profile.
+    Profile:
+      type: object
+      description: Trapezoid. 0 below a and above d, 1 between b and c, linear in between. Null a or d makes a ramp.
+      required: [b, c]
+      properties:
+        a: { type: number, nullable: true }
+        b: { type: number }
+        c: { type: number }
+        d: { type: number, nullable: true }
+    Contribution:
+      type: object
+      required: [criterion, value, compliance, weight]
+      properties:
+        criterion: { $ref: '#/components/schemas/Quantity' }
+        value: { type: number, description: Reading used. }
+        unit: { type: string }
+        compliance: { type: number, minimum: 0, maximum: 1 }
+        weight: { type: number, minimum: 0, maximum: 1 }
+        stale: { type: boolean }
+    RoomScore:
+      type: object
+      required: [rank, room, score, contributions]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        room: { $ref: '#/components/schemas/Room' }
+        score: { type: number, minimum: 0, maximum: 1 }
+        stale:
+          type: boolean
+          description: At least one criterion used a stale reading; the score is lower in confidence.
+        freeSlot:
+          type: object
+          description: First slot of the requested length in which the room is free.
+          properties:
+            start: { type: string, format: date-time }
+            end: { type: string, format: date-time }
+        contributions:
+          type: array
+          items: { $ref: '#/components/schemas/Contribution' }
+    Ranking:
+      type: object
+      required: [generatedAt, rooms]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        weights:
+          type: object
+          description: Weights per criterion derived from the Saaty matrix.
+          additionalProperties: { type: number }
+        consistencyRatio:
+          type: number
+          nullable: true
+          description: Saaty consistency ratio of the matrix; above 0.1 the comparisons are inconsistent.
+        rooms:
+          type: array
+          items: { $ref: '#/components/schemas/RoomScore' }
+        emptyReason:
+          type: string
+          nullable: true
+          description: When `rooms` is empty, the filter that removed the most rooms (facility, seats, calendar).
