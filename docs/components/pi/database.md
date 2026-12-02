@@ -24,5 +24,17 @@ small batches and a retention rule is pending in decision [#65](https://github.c
 
 ## Migrations
 
-Versioned files in `pi/migrations/`, applied in order on first start (Compose mounts the folder into the database
-image). A schema change is a new file, never an edit of an applied one.
+Versioned files in `pi/migrations/`, applied in order by the service on start (`app/repositories/migrate.py`),
+each once, under an advisory lock so two starting processes cannot migrate at the same time. The applied files and
+their checksums are recorded in `schema_migration`: an edited, already-applied file is refused. A schema change is
+a new file, never an edit.
+
+## Repository behaviour (PostgreSQL and in-memory)
+
+Both implementations pass the same tests (`pi/tests/test_repositories.py`):
+
+- a reading is committed before the Pi acknowledges it; a retried message is stored once
+- timestamps are stored and returned in UTC
+- the facilities sync updates rooms and their facilities but never deletes a room, because deleting would cascade
+  to its sensors and readings
+- the calendar sync replaces only the synced window and ignores events of unknown rooms
