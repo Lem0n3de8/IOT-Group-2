@@ -1,20 +1,28 @@
 openapi: 3.0.3
 info:
   title: RoomRank API
-  version: 0.1.0-draft
+  version: 0.2.0-draft
   description: |
     Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
     against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
     client (UI1, UI2).
 
-    Two sets of endpoints:
+    Two API sets, separated by tag in the Swagger UI:
 
-    * **API 1 (`/api/v1`)**: all input data of the system: sensor values, room facilities, calendar events.
-    * **API 2 (`/api/v2`)**: the results: the room ranking. The user's needs and preferences are query parameters.
+    * **API 1** (tag `API 1 - Input data`): sensor values, room facilities, calendar events.
+    * **API 2** (tag `API 2 - Ranking`): the room ranking; the user's needs and preferences are query parameters.
+
+    Everything lives under `/api/v1`. Versioning: the URL major version changes only on a breaking change;
+    `info.version` follows semver for additive changes. `/health` is deliberately unversioned.
 
     Conventions: JSON only, timestamps are ISO 8601 in UTC, quantities use the units of the `Quantity` schema.
-    Endpoints are public. Token protection (JWT, bonus) is described under `Auth` and marked per operation.
     Calendar events never contain personal names.
+
+    Access: ranking, criteria, rooms, facilities, events and latest readings are public. History routes (readings
+    over a period, gaps, sensor status) are marked admin-only and require a JWT once token protection (bonus,
+    decision #7) is on; until then they are open. Tokens expire without a refresh route: the admin logs in again.
+
+    CORS: if the UIs are served from another origin than the Pi, the Pi must allow it (depends on decision #10).
 servers:
   - url: http://localhost:8000
     description: Local development (simulator)
@@ -60,6 +68,8 @@ paths:
       tags: [API 1 - Input data]
       summary: Sensor values of a room over a period
       operationId: getReadings
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RoomId'
         - name: quantity
@@ -70,7 +80,10 @@ paths:
         - $ref: '#/components/parameters/To'
         - name: bucketMinutes
           in: query
-          description: Average values into buckets of this many minutes (for plots). Raw values when omitted.
+          description: |
+            Average values into buckets of this many minutes (for plots). Raw values when omitted.
+            Raw values are limited to a window of 24 hours; a longer window requires `bucketMinutes` and answers
+            `400` otherwise. The maximum window is 366 days.
           schema: { type: integer, minimum: 1, maximum: 1440 }
       responses:
         '200':
@@ -81,6 +94,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ReadingSeries' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/rooms/{roomId}/readings/latest:
     get:
@@ -103,6 +117,8 @@ paths:
       tags: [API 1 - Input data]
       summary: Periods in which a sensor was disconnected
       operationId: getSensorGaps
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RoomId'
         - $ref: '#/components/parameters/From'
@@ -115,6 +131,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/SensorGap' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/rooms/{roomId}/facilities:
     get:
@@ -156,6 +173,8 @@ paths:
       tags: [API 1 - Input data]
       summary: Which sensors are stale right now
       operationId: getSensorStatus
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: One entry per sensor
@@ -164,7 +183,8 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/SensorStatus' }
-  /api/v2/ranking:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/ranking:
     get:
       tags: [API 2 - Ranking]
       summary: Rank the free rooms for a user
@@ -225,7 +245,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Ranking' }
         '400': { $ref: '#/components/responses/BadRequest' }
-  /api/v2/criteria:
+  /api/v1/criteria:
     get:
       tags: [API 2 - Ranking]
       summary: Criteria and their default desired profiles
@@ -243,6 +263,7 @@ paths:
     post:
       tags: [Auth]
       summary: Admin login (bonus)
+      description: Returns a short-lived token. There is no refresh route; the admin logs in again when it expires.
       operationId: login
       requestBody:
         required: true
@@ -308,8 +329,11 @@ components:
   schemas:
     Quantity:
       type: string
-      enum: [temperature, co2, humidity, sound]
-      description: "Units: temperature in °C, co2 in ppm, humidity in % relative, sound in dB(A)."
+      enum: [temperature, co2, humidity, sound, light, pressure, airQuality]
+      description: |
+        Units: temperature in °C, co2 in ppm, humidity in % relative, sound in dB(A), light in lux, pressure in hPa,
+        airQuality as an index (unit set by the sensor). Which quantities exist depends on the hardware; `co2` is
+        pending confirmation that the air-quality sensor reports CO2 or an equivalent (decisions #1 and #4).
     Error:
       type: object
       required: [code, message]
