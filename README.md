@@ -36,7 +36,7 @@ Each component folder has a `README.md` with its owner, purpose and interfaces.
 
 ## Documents
 
-- [IoT project description](docs/IoT_project_description.pdf) and [annotated version](docs/IoT_project_annotated.pdf)
+- [IoT project description](docs/resources/IoT_project_description.pdf) and [annotated version](docs/resources/IoT_project_annotated.pdf)
 - [Documentation index](docs/README.md)
 - [Team workflow](docs/workflow.md)
 
@@ -57,4 +57,4 @@ Each component folder has a `README.md` with its owner, purpose and interfaces.
 
 Fill in the GitHub handles as they are confirmed. Issues are assigned by this table.
 
-<img src="docs/images/image.png" width="1100">
+<img src="docs/resources/architecture-overview.png" width="1100">

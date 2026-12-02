@@ -4,13 +4,14 @@
 |---|---|---|
 | [project-brief.md](project-brief.md) | The course brief merged with the lecturer's annotations: architecture zones, tasks T1-T6, team roles | whole team |
 | [requirements.md](requirements.md) | Scenario, stakeholders, user stories, story map, functional and non-functional requirements, use cases, traceability to components | whole team |
+| [data-flow.md](data-flow.md) | Who gives what to whom, who initiates, format, frequency, failure behaviour | whole team |
 | [architecture.md](architecture.md) | Quality attributes, patterns, 4+1 views, decision log | whole team |
 | [deliverables.md](deliverables.md) | What the report and the pitch must contain, and the dates | whole team |
 | [workflow.md](workflow.md) | Branches, pull requests, project board, definition of done | whole team |
-| [raspberry-pi.md](raspberry-pi.md) | The core component: responsibilities, hardware, interfaces | Erikas |
+| [components/](components/README.md) | One folder per component and owner: scope, interfaces, contracts, decisions, report material | each owner |
 
-Add one file per topic as work starts (requirements, architecture, protocols, database, criteria, API) and link
-it in this table. Each component folder also has its own `README.md`.
+Cross-cutting documents live here. Anything that belongs to one person's component (design notes, contracts,
+decision outcomes, screenshots) goes in [components/](components/README.md). Add a row for a new global document.
 
 ## Policy
 
