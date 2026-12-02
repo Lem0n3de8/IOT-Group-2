@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room
+from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen
 
 
 class ReadingRepository(Protocol):
@@ -13,6 +13,23 @@ class ReadingRepository(Protocol):
     def latest(self, room_id: str) -> dict[Quantity, Reading]: ...
 
     def between(self, room_id: str, quantity: Quantity | None, start: datetime, end: datetime) -> list[Reading]: ...
+
+    def last_seen(self) -> list[SensorSeen]:
+        """The newest reading time of every sensor that has ever reported."""
+
+
+class GapRepository(Protocol):
+    def open_gap(self, room_id: str, quantity: Quantity, start: datetime) -> bool:
+        """Open a gap unless one is already open for this sensor. True if one was opened."""
+
+    def close_gap(self, room_id: str, quantity: Quantity, end: datetime) -> bool:
+        """Close the open gap of this sensor at ``end``. True if there was one."""
+
+    def add_closed(self, room_id: str, quantity: Quantity, start: datetime, end: datetime) -> None:
+        """Record a gap that was only noticed afterwards (for example while the Pi itself was down)."""
+
+    def gaps(self, room_id: str, start: datetime, end: datetime) -> list[SensorGap]:
+        """Gaps overlapping the window, oldest first. An open gap has ``end`` None."""
 
 
 class RoomRepository(Protocol):

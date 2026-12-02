@@ -7,9 +7,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import Container, container, require_admin
-from app.api.errors import ApiError, not_implemented
+from app.api.errors import ApiError
 from app.api.schemas import (CalendarEventOut, FacilityOut, LatestReadingOut, ReadingSeriesOut, RoomOut,
-                             UtcDatetime)
+                             SensorGapOut, SensorStatusOut, UtcDatetime)
 from app.domain.models import UNITS, Quantity
 
 router = APIRouter(prefix="/api/v1", tags=["API 1 - Input data"])
@@ -54,14 +54,19 @@ def get_readings(roomId: str, start: Annotated[UtcDatetime, Query(alias="from")]
     return ReadingSeriesOut.group(roomId, rows)
 
 
-@router.get("/rooms/{roomId}/gaps", dependencies=[Depends(require_admin)])
-def get_sensor_gaps(roomId: str, start: Annotated[UtcDatetime, Query(alias="from")], end: Annotated[UtcDatetime, Query(alias="to")]):
-    raise not_implemented("#34")
+@router.get("/rooms/{roomId}/gaps", response_model=list[SensorGapOut], dependencies=[Depends(require_admin)])
+def get_sensor_gaps(roomId: str, start: Annotated[UtcDatetime, Query(alias="from")], end: Annotated[UtcDatetime, Query(alias="to")],
+                    c: Container = Depends(container)):
+    c.catalog.require_room(roomId)
+    _check_window(start, end)
+    return [SensorGapOut(roomId=g.room_id, quantity=g.quantity, from_=g.start, to=g.end)
+            for g in c.gaps.gaps(roomId, start, end)]
 
 
-@router.get("/sensors/status", dependencies=[Depends(require_admin)])
-def get_sensor_status():
-    raise not_implemented("#34")
+@router.get("/sensors/status", response_model=list[SensorStatusOut], dependencies=[Depends(require_admin)])
+def get_sensor_status(c: Container = Depends(container)):
+    return [SensorStatusOut(roomId=s.room_id, quantity=s.quantity, lastSeenAt=s.last_seen, stale=s.stale)
+            for s in c.gaps.status()]
 
 
 def _check_window(start, end) -> None:

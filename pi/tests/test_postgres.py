@@ -26,7 +26,7 @@ def db():
 def test_migrations_apply_once_and_are_idempotent(db):
     from app.repositories.migrate import migrate
 
-    assert migrate(db) == ["001_init.sql"]
+    assert migrate(db) == ["001_init.sql", "002_one_open_gap_per_sensor.sql"]
     assert migrate(db) == []
 
 
