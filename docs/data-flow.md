@@ -16,6 +16,9 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 
 ## 2. Flows
 
+![Data flows](assets/11-data-flow.png)
+*Data flows F1 to F8. Source: [11-data-flow.puml](diagrams/11-data-flow.puml).*
+
 | # | From | To | Data | Initiator | Format and contract | Frequency |
 |---|---|---|---|---|---|---|
 | F1 | Sensor node | Pi | Readings, alerts | Node pushes, Pi acknowledges after commit | Message schema (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | Every few seconds to minutes per sensor |

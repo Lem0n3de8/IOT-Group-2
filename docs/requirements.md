@@ -139,6 +139,7 @@ Out of scope for now: room booking, end-user accounts, a native mobile app.
 | FR18 | The ranking marks a room whose latest reading is stale and does not treat missing data as a good value | US14 | T4 |
 | FR19 | The user can choose a preset that fills in weights and profile | US8 | extra |
 | FR20 | The user can filter for accessible rooms | US9 | extra |
+| FR21 | The expected reporting interval and the stale threshold are configuration per sensor type, not code | US11, US14 | T6 (UI2) |
 
 ## 5. Non-functional requirements
 
@@ -156,6 +157,9 @@ Out of scope for now: room booking, end-user accounts, a native mobile app.
 | NFR10 | Interoperability | All inputs and outputs are JSON; timestamps are ISO 8601 in UTC | Schema validation |
 | NFR11 | Resource limits | Whole system on the Pi uses under 2 GB RAM and limits writes to the microSD card | Measure on the Pi |
 | NFR12 | Explainability | Criteria and thresholds cite their regulatory source in the documentation | Review of the criteria document |
+| NFR13 | Storage | Database growth is bounded: a documented retention rule keeps raw readings for a limited time and older data aggregated, sized for the Pi's microSD card | Storage estimate in the database document; check after a week of simulated data |
+| NFR14 | Time | Timestamps are stored in UTC; UIs display Europe/Luxembourg local time, and calendar comparison is done in UTC | Test across a daylight-saving change |
+| NFR15 | Operability | The Pi service writes structured logs without personal data, exposes `/health`, and a documented runbook restarts it after a power loss | Pull the power, follow the runbook |
 
 ### Business rules
 
@@ -232,6 +236,12 @@ Comm. B to D is an open decision.
 
 ![Monitor sensors](assets/05-seq-monitor-sensors.png)
 *UC3 Monitor sensors. Source: [05-seq-monitor-sensors.puml](diagrams/05-seq-monitor-sensors.puml).*
+
+![Synchronise calendar and facilities](assets/10-seq-sync-external-data.png)
+*UC9 Synchronise calendar and facilities. Source: [10-seq-sync-external-data.puml](diagrams/10-seq-sync-external-data.puml).*
+
+![Sensor status lifecycle](assets/09-state-sensor-status.png)
+*Sensor status lifecycle (FR3, FR18, FR21). Source: [09-state-sensor-status.puml](diagrams/09-state-sensor-status.puml).*
 
 ## 8. Traceability
 
