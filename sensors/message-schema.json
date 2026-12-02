@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Lem0n3de8/IOT-Group-2/sensors/message-schema.json",
+  "title": "Comm. B sensor message",
+  "description": "One message per measurement cycle from a sensor node, published as MQTT payload on confortroom/<roomId>/sensors. Units are fixed by this schema and not repeated in the message. The node has no clock: the Pi stamps each message with its UTC receive time. Status: proposal under decision #1, to be agreed with the Pi owner.",
+  "type": "object",
+  "required": ["roomId", "seq", "temperature", "humidity", "sound", "light", "airQuality"],
+  "additionalProperties": false,
+  "properties": {
+    "roomId": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "Room id as known by the Pi (for example room-a). Must match the topic."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Message counter, +1 per message, restarts at 1 when the node reboots. A jump shows lost messages."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional UTC measurement time. Not sent by the current firmware (no clock on the Uno); reserved for a node with NTP."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["reading", "alert"],
+      "default": "reading",
+      "description": "Optional. alert is reserved for the emergency module (#51) and not sent yet."
+    },
+    "temperature": {
+      "type": ["number", "null"],
+      "description": "Air temperature in degrees Celsius (DHT11). null when the sensor read failed."
+    },
+    "humidity": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Relative humidity in % (DHT11). null when the sensor read failed."
+    },
+    "sound": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Relative loudness in %: 0 is the background level measured at start-up, 100 is shouting next to the microphone. Not dB(A); see the open points in docs/components/sensors/README.md."
+    },
+    "soundRaw": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1023,
+      "description": "Optional. Peak-to-peak ADC amplitude over 50 ms, for diagnostics and later calibration."
+    },
+    "light": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1023,
+      "description": "Light level as the raw 10-bit ADC value of the light sensor (higher is brighter). Not lux."
+    },
+    "airQuality": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1023,
+      "description": "Air quality index, raw 10-bit ADC value of the Grove Air Quality Sensor v1.3 (MP503). Higher means more polluted air. Not CO2 and not ppm."
+    },
+    "airQualityReady": {
+      "type": "boolean",
+      "description": "Optional. false during the first 2 minutes after power-on while the gas sensor heats up; ignore airQuality until true."
+    },
+    "pressure": {
+      "type": ["number", "null"],
+      "description": "Optional. Air pressure in hPa (BMP280). null when the sensor is not present."
+    }
+  }
+}
