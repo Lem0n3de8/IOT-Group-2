@@ -2,7 +2,9 @@
 
 **Owner:** Misael
 
-Arduino firmware and sensor wiring for temperature, CO2, sound and humidity, plus the emergency module if built. Also a **sensor simulator** so the rest of the team can work without the hardware.
+Arduino firmware and sensor wiring for the room sensors (temperature, humidity, sound, light, pressure, air quality; see the component doc for the confirmed list), plus the emergency module if built. Also a **sensor simulator** so the rest of the team can work without the hardware.
+
+Design, contracts and decisions: [docs/components/sensors/](../docs/components/sensors/README.md).
 
 ## Interfaces
 

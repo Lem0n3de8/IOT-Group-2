@@ -2,7 +2,7 @@
 
 **Owner:** Erikas
 
-Central node: database, scoring and ranking logic (MCDM), REST API 1 and 2. Hardware details: [docs/raspberry-pi.md](../docs/raspberry-pi.md).
+Central node: database, scoring and ranking logic (MCDM), REST API 1 and 2. Design and hardware: [docs/components/pi/](../docs/components/pi/README.md).
 
 ## Interfaces
 

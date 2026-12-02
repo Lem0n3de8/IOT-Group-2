@@ -145,7 +145,7 @@ Dependency rules:
 *Component view with the communication links. Source: [06-component-view.puml](diagrams/06-component-view.puml).*
 
 The Raspberry Pi 4 Model B (4 GB, Raspberry Pi OS Lite, headless) runs everything that is not a sensor, a university
-service or a browser. Details and limits: [raspberry-pi.md](raspberry-pi.md).
+service or a browser. Details and limits: [components/pi/hardware.md](components/pi/hardware.md).
 
 ### 3.6 Check: one scenario through the views
 
