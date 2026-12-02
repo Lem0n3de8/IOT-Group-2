@@ -1,4 +1,24 @@
 .vscode/*
 .DS_Store
 
+# Local, unstructured material (never committed)
 .docs/*
+
+# Secrets and local config
+.env
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+build/
+
+# Arduino / PlatformIO
+.pio/

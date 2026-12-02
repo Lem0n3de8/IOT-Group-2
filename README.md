@@ -1,26 +1,58 @@
 # IoT Group 2 - Room selection decision support system
 
+Course: Introduction to IoT (BPINFOR-124), uni.lu, 2026-2027.
+
+A decision support system that ranks the rooms of a building for students and teachers, from live sensor data
+(temperature, CO2, sound, humidity), room facilities, the university calendar and the user's own preferences.
+
 Members: Charis Dimopoulou, Christopher William Stazicker, Misael Ramos, Daniel Batista Nascimento, Erikas Kadiša, Grégoire Bosio
 
 ## Important dates
 
-- **Project Deadline:** Mid-January
-- **Project Presentation:** 1st February
-- **IoT Final Exam:** 19th January
+| Date | Event |
+|---|---|
+| 2027-01-19 | IoT final exam |
+| 2027-01-25 | Report and source code due (email to the lecturer) |
+| 2027-02-01 | Product pitch (12 min + 8 min Q&A) |
 
-## Usefull documents
+Details: [docs/deliverables.md](docs/deliverables.md).
 
-- [IoT Project Description](docs/IoT_project_description.pdf)
-- [IoT Project Description Annotated](docs/IoT_project_annotated.pdf)
+## Repository layout
 
-## Responsabilities
+```
+pi/                Raspberry Pi: database, scoring logic, REST API       (Erikas)
+sensors/           Arduino firmware, sensor simulator                     (Misael)
+webservices/       Calendar and room-facility services                    (Christopher)
+ml/                Criteria research, decision tree / ML                  (Daniel)
+frontend/user/     UI1, end-user app                                      (Charis)
+frontend/admin/    UI2, admin dashboard and security                      (Grégoire)
+docs/              Permanent documentation (index: docs/README.md)
+deliverables/      Report and pitch material
+.github/           Issue and pull request templates
+.docs/             Local scratch space, gitignored, never committed
+```
 
-- (1) Christopher: Web Service
-- (2) Charis: Frontend (users) + docs
-- (3) Erikas: Core logic
-- (4) Daniel: Machine Learning Model (Decision Tree)
-- (5) Misael: Sensors
-- (6) Grégoire: Security + Admin pannel frontend
+Each component folder has a `README.md` with its owner, purpose and interfaces.
 
+## Documents
+
+- [IoT project description](docs/IoT_project_description.pdf) and [annotated version](docs/IoT_project_annotated.pdf)
+- [Documentation index](docs/README.md)
+- [Team workflow](docs/workflow.md)
+
+## Project board
+
+[GitHub Project](https://github.com/users/erikonis/projects/3). Workflow: [docs/workflow.md](docs/workflow.md).
+
+## Responsibilities
+
+| Member | Component |
+|---|---|
+| Christopher | Web services |
+| Charis | Frontend (users) and documentation |
+| Erikas | Core logic (Raspberry Pi) |
+| Daniel | Machine learning model (decision tree) |
+| Misael | Sensors |
+| Grégoire | Security and admin panel frontend |
 
 <img src="docs/images/image.png" width="1100">
