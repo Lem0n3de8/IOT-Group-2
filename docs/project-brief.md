@@ -2,8 +2,8 @@
 
 Course: Introduction to IoT (BPINFOR-124), Master ISC, uni.lu — lecturer Sylvain Kubler, 2024-2025.
 
-Sources: [IoT_project_description.pdf](IoT_project_description.pdf) (original brief) and
-[IoT_project_annotated.pdf](IoT_project_annotated.pdf) (same brief with lecturer/team annotations).
+Sources: [IoT_project_description.pdf](resources/IoT_project_description.pdf) (original brief) and
+[IoT_project_annotated.pdf](resources/IoT_project_annotated.pdf) (same brief with lecturer/team annotations).
 This file merges both into one readable document. Annotation content is marked as **Annotation**.
 
 ## 1. Goal
