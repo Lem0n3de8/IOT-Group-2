@@ -15,7 +15,21 @@ PI_SIMULATOR=1 uvicorn app.main:create_app --factory --reload   # http://localho
 python -m pytest                                  # unit, API, contract and architecture tests
 ```
 
-With containers: `cp .env.example .env`, set a password, `docker compose up --build`.
+With containers: `cp .env.example .env`, set a password, `docker compose up --build`. The service applies the SQL
+migrations itself on start (`app/repositories/migrate.py`); without `DATABASE_URL` it stores in memory.
+
+### Tests against PostgreSQL
+
+The repository and database tests run on a throwaway database whose name must end in `_test` (the schema is
+dropped and recreated, so never point this at real data):
+
+```bash
+podman run -d --name roomrank-test-db -e POSTGRES_USER=roomrank -e POSTGRES_PASSWORD=testonly \
+  -e POSTGRES_DB=roomrank_test -p 127.0.0.1:54329:5432 docker.io/library/postgres:16-alpine
+TEST_DATABASE_URL=postgresql://roomrank:testonly@127.0.0.1:54329/roomrank_test python -m pytest
+```
+
+Without `TEST_DATABASE_URL` those tests are skipped and everything else still runs.
 
 ## Layout and rules
 
@@ -41,6 +55,7 @@ if a change needs an arrow that is not in the list, change the design first, not
 | Done and tested | Stub with a TODO (issue) |
 |---|---|
 | scoring: compliance, AHP, aggregate | ranking service and `/ranking` (#29, #33) |
-| ingest with validation and ack-after-commit | PostgreSQL repositories (#15) |
-| sync service, simulator, rooms, facilities, events, latest, history | sensor gaps and status (#34) |
-| contract test against `openapi.yaml` | `/criteria` (#4), auth (#45), scheduler and `last_sync_at` (#19) |
+| ingest with validation and ack-after-commit | real ingest transport adapter (after #1) |
+| PostgreSQL repositories and migration runner, tested on a real database | sensor gaps and status (#34) |
+| sync service, simulator, rooms, facilities, events, latest, history | `/criteria` (#4), auth (#45) |
+| contract test against `openapi.yaml` | sync scheduler and `last_sync_at` (#19) |

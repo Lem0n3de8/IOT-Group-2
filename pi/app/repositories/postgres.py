@@ -1,11 +1,137 @@
-"""PostgreSQL repositories (decision D14). TODO issue #15.
+"""PostgreSQL repositories (decision D14).
 
-Implement ``ReadingRepository`` and ``RoomRepository`` from ``base.py`` against the schema in
-``migrations/001_init.sql``. Rules:
+Rules:
 
-* ``ReadingRepository.add`` commits before returning: the Pi acknowledges a message only after the commit
-  (reliability, NFR3). Batch only where the acknowledgement still follows the commit.
-* All timestamps are timestamptz in UTC (NFR14).
+* ``add`` commits before returning: the Pi acknowledges a message only after the commit (reliability, NFR3).
+* A reading is keyed by (sensor, timestamp) and inserted with ``ON CONFLICT DO NOTHING``, so a retried message is
+  stored once.
+* All timestamps are ``timestamptz``, read and written in UTC (NFR14).
 * No business rules here. Staleness, ranges and filters belong to services.
+* A connection per operation: simple and enough for this load (a few messages per second). Move to a pool if the
+  ingest rate grows.
+* The facilities sync never deletes a room: deleting would cascade to its sensors and readings. Removing a room is
+  a deliberate act, not a side effect of a sync.
 * Retention and aggregation of old readings: decision #65.
 """
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import psycopg
+
+from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room
+
+
+class Database:
+    """Holds the connection string. ``connect`` always sets the session time zone to UTC."""
+
+    def __init__(self, url: str) -> None:
+        self._url = url
+
+    def connect(self) -> psycopg.Connection:
+        return psycopg.connect(self._url, options="-c timezone=UTC")
+
+    def ping(self) -> bool:
+        try:
+            with self.connect() as conn:
+                conn.execute("SELECT 1")
+            return True
+        except psycopg.Error:
+            return False
+
+
+def _utc(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc)
+
+
+class PostgresReadingRepository:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def add(self, reading: Reading) -> None:
+        with self._db.connect() as conn:  # commits on leaving the block, rolls back on error
+            sensor_id = conn.execute(
+                """INSERT INTO sensor (room_id, quantity) VALUES (%s, %s)
+                   ON CONFLICT (room_id, quantity) DO UPDATE SET room_id = EXCLUDED.room_id
+                   RETURNING id""",
+                (reading.room_id, reading.quantity.value),
+            ).fetchone()[0]
+            conn.execute(
+                "INSERT INTO reading (sensor_id, ts, value) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                (sensor_id, _utc(reading.timestamp), reading.value),
+            )
+
+    def latest(self, room_id: str) -> dict[Quantity, Reading]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """SELECT DISTINCT ON (s.quantity) s.quantity, r.ts, r.value
+                   FROM reading r JOIN sensor s ON s.id = r.sensor_id
+                   WHERE s.room_id = %s ORDER BY s.quantity, r.ts DESC""",
+                (room_id,),
+            ).fetchall()
+        return {Quantity(q): Reading(room_id, Quantity(q), _utc(ts), value) for q, ts, value in rows}
+
+    def between(self, room_id: str, quantity: Quantity | None, start: datetime, end: datetime) -> list[Reading]:
+        sql = """SELECT s.quantity, r.ts, r.value FROM reading r JOIN sensor s ON s.id = r.sensor_id
+                 WHERE s.room_id = %s AND r.ts BETWEEN %s AND %s"""
+        args: list = [room_id, _utc(start), _utc(end)]
+        if quantity is not None:
+            sql += " AND s.quantity = %s"
+            args.append(quantity.value)
+        with self._db.connect() as conn:
+            rows = conn.execute(sql + " ORDER BY r.ts", args).fetchall()
+        return [Reading(room_id, Quantity(q), _utc(ts), value) for q, ts, value in rows]
+
+
+class PostgresRoomRepository:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def rooms(self) -> list[Room]:
+        with self._db.connect() as conn:
+            rows = conn.execute("SELECT id, name, capacity, accessible FROM room ORDER BY id").fetchall()
+        return [Room(*row) for row in rows]
+
+    def room(self, room_id: str) -> Room | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT id, name, capacity, accessible FROM room WHERE id = %s", (room_id,)).fetchone()
+        return Room(*row) if row else None
+
+    def facilities(self, room_id: str) -> list[Facility]:
+        with self._db.connect() as conn:
+            rows = conn.execute("SELECT type, quantity FROM facility WHERE room_id = %s ORDER BY type", (room_id,)).fetchall()
+        return [Facility(*row) for row in rows]
+
+    def events(self, room_id: str, start: datetime, end: datetime) -> list[CalendarEvent]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """SELECT start_ts, end_ts FROM calendar_event
+                   WHERE room_id = %s AND end_ts > %s AND start_ts < %s ORDER BY start_ts""",
+                (room_id, _utc(start), _utc(end)),
+            ).fetchall()
+        return [CalendarEvent(room_id, _utc(s), _utc(e)) for s, e in rows]
+
+    def replace_rooms(self, rooms: list[Room], facilities: dict[str, list[Facility]]) -> None:
+        with self._db.connect() as conn:  # one transaction: all or nothing
+            for r in rooms:
+                conn.execute(
+                    """INSERT INTO room (id, name, capacity, accessible) VALUES (%s, %s, %s, %s)
+                       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, capacity = EXCLUDED.capacity,
+                                                      accessible = EXCLUDED.accessible""",
+                    (r.id, r.name, r.capacity, r.accessible),
+                )
+                conn.execute("DELETE FROM facility WHERE room_id = %s", (r.id,))
+                for f in facilities.get(r.id, []):
+                    conn.execute("INSERT INTO facility (room_id, type, quantity) VALUES (%s, %s, %s)",
+                                 (r.id, f.type, f.quantity))
+
+    def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
+        with self._db.connect() as conn:
+            known = {row[0] for row in conn.execute("SELECT id FROM room").fetchall()}
+            conn.execute("DELETE FROM calendar_event WHERE end_ts > %s AND start_ts < %s", (_utc(start), _utc(end)))
+            for e in events:
+                if e.room_id in known:  # events of rooms we do not know are ignored, not an error
+                    conn.execute(
+                        "INSERT INTO calendar_event (room_id, start_ts, end_ts) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                        (e.room_id, _utc(e.start), _utc(e.end)),
+                    )
