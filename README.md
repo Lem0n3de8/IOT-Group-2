@@ -48,11 +48,11 @@ Each component folder has a `README.md` with its owner, purpose and interfaces.
 
 | Member | GitHub | Component |
 |---|---|---|
-| Christopher | TBD | Web services |
+| Christopher | [@CWStazicker](https://github.com/CWStazicker) | Web services |
 | Charis | [@charoulaa](https://github.com/charoulaa) | Frontend (users) and documentation |
 | Erikas | [@erikonis](https://github.com/erikonis) | Core logic (Raspberry Pi) |
 | Daniel | [@Daniel17bn](https://github.com/Daniel17bn) | Machine learning model (decision tree) |
-| Misael | TBD | Sensors |
+| Misael | [@sirbluefox](https://github.com/sirbluefox) | Sensors |
 | Grégoire | [@Lem0n3de8](https://github.com/Lem0n3de8) | Security and admin panel frontend |
 
 Fill in the GitHub handles as they are confirmed. Issues are assigned by this table.
