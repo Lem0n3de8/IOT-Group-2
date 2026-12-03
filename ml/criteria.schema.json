@@ -16,7 +16,7 @@
         "additionalProperties": false,
         "properties": {
           "name": { "enum": ["temperature", "co2", "humidity", "sound", "light", "pressure", "airQuality"] },
-          "unit": { "type": "string", "description": "Must equal the unit of the quantity: °C, ppm, %, dB, lux, hPa, index (0-1023)." },
+          "unit": { "type": "string", "description": "Must equal the unit of the quantity: °C, ppm, %, % (relative loudness), raw (0-1023), hPa, index (0-1023)." },
           "profile": {
             "type": "object",
             "minProperties": 1,

@@ -7,8 +7,10 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.criteria_file import CriteriaFile
+from app.adapters.mqtt_ingest import MqttIngest
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities, sensor_messages
 from app.api import errors, routes_auth, routes_input, routes_ranking
 from app.api.deps import Container
@@ -55,8 +57,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for message in sensor_messages():
             ingest.accept(message)
 
+    mqtt = (
+        MqttIngest(
+            ingest,
+            settings.mqtt_host,
+            settings.mqtt_port,
+            settings.mqtt_topic_prefix,
+            settings.mqtt_username,
+            settings.mqtt_password,
+        )
+        if settings.mqtt_host
+        else None
+    )
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        if mqtt:
+            mqtt.start()  # connects in the background and keeps reconnecting
         jobs = [
             asyncio.create_task(every(settings.gap_scan_interval_s, gaps.scan, "gap-scan")),
             asyncio.create_task(every(settings.sync_interval_s, sync.sync, "sync")),
@@ -72,6 +89,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         for job in jobs:
             job.cancel()
+        if mqtt:
+            mqtt.stop()
 
     app = FastAPI(
         title="RoomRank API",
@@ -80,6 +99,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Draft implementation. The contract is pi/openapi.yaml.",
     )
     app.state.container = container
+    if settings.cors_origins:  # browsers may call the API only from the listed origins
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type"],
+            allow_credentials=False,  # tokens travel in a header, not in cookies
+            max_age=600,
+        )
     errors.install(app)
     for router in (routes_input.router, routes_ranking.router, routes_auth.router):
         app.include_router(router)
@@ -90,6 +118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             latest = [r.timestamp for room in rooms.rooms() for r in readings.latest(room.id).values()]
             degraded = degraded or (database is not None and not database.ping())
+            degraded = degraded or (mqtt is not None and not mqtt.connected)
         except Exception:  # a database outage must degrade the answer, not break it
             logging.getLogger(__name__).exception("health check could not read the database")
             degraded = True
@@ -97,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "status": "degraded" if degraded else "ok",
             "lastReadingAt": max(latest).isoformat() if latest else None,
             "lastSyncAt": sync.last_ok_at.isoformat() if sync.last_ok_at else None,
+            "mqtt": None if mqtt is None else ("connected" if mqtt.connected else "disconnected"),
         }
 
     return app

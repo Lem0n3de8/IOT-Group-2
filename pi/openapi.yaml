@@ -50,6 +50,11 @@ paths:
                   status: { type: string, enum: [ok, degraded] }
                   lastReadingAt: { type: string, format: date-time, nullable: true }
                   lastSyncAt: { type: string, format: date-time, nullable: true }
+                  mqtt:
+                    type: string
+                    enum: [connected, disconnected]
+                    nullable: true
+                    description: State of the sensor broker connection; null when MQTT is not configured.
   /api/v1/rooms:
     get:
       tags: [API 1 - Input data]

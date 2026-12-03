@@ -21,7 +21,7 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 
 | # | From | To | Data | Initiator | Format and contract | Frequency |
 |---|---|---|---|---|---|---|
-| F1 | Sensor node | Pi | Readings, alerts | Node pushes, Pi acknowledges after commit | Message schema (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | Every few seconds to minutes per sensor |
+| F1 | Sensor node | Pi | Readings, alerts | Node pushes, Pi acknowledges after commit | [`sensors/message-schema.json`](../sensors/message-schema.json) over MQTT (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | Every few seconds to minutes per sensor |
 | F2 | Facilities service | Pi | Facilities per room | Pi pulls | JSON payload (Comm. C), decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) | Hourly, or on demand |
 | F3 | Calendar service | Pi | Events per room and period, time and room only | Pi pulls | JSON payload (Comm. D), decision #2 | Every few minutes |
 | F4 | Pi | UI1 | Ranking, criteria, latest readings, facilities, events | UI1 requests | [`pi/openapi.yaml`](../pi/openapi.yaml) | On user action |

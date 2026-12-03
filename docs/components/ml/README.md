@@ -24,8 +24,9 @@ standard and clause. How it works:
 - Deliver a change through a pull request. The Pi validates the file, refuses an invalid one (and keeps using the
   previous), and reloads on its own when the file changes. A broken file also fails the Pi's tests, so a mistake is
   caught in the pull request.
-- Units today: °C, %, dB (approximate), lux (approximate), hPa, and `index (0-1023)` for air quality. CO2 in ppm exists
-  only if a real CO2 sensor is added.
+- Units today: °C, % (humidity), `% (relative loudness)` for sound, `raw (0-1023)` for light, hPa, and `index (0-1023)` for
+  air quality. Sound and light become dB and lux only if the node is calibrated; CO2 in ppm exists only if a real CO2
+  sensor is added. Until then the criteria for sound, light and air quality cannot be regulation-based.
 
 ## Decisions
 

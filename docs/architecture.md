@@ -177,6 +177,9 @@ reading is flagged (process view: failure handling). All four views give the sam
 | D14 | PostgreSQL stores readings (indexed by sensor and time), gaps, facilities and events | SQLite, InfluxDB, MongoDB | Relational plus good time-range queries, mature, readable by dashboards | A service to run; about the memory budget of the Pi |
 | D15 | The Pi service, database and broker (if any) run with Docker Compose | systemd, scripts | One command to start, same on a laptop and the Pi | Needs a 64-bit OS image; some extra memory |
 | D16 | Data moves by the rules of [data-flow.md](data-flow.md): the node pushes, the Pi pulls the web services, clients pull from the Pi, offline hand-offs go through the repository | Direct links between components | Clear ownership; no component needs another's code at runtime | The Pi is the hub of every flow |
+| D17 | Comm. B is MQTT over Ethernet: the node publishes one JSON message per cycle to `confortroom/<roomId>/sensors`, a Mosquitto broker runs on the Pi, the Pi subscribes. A USB-serial bridge republishes into the same topics as a fallback. The node has no clock, so the Pi stamps each message with its UTC receive time | HTTP POST from the node, USB serial only, LoRa or BLE | Light, decouples the node from the consumers, the broker's Last Will reports a vanished node, one input path for both transports | QoS 0 gives the node no acknowledgement; losses show in the `seq` counter. The broker is anonymous on the closed lab network until the security work (#7) |
+| D18 | Sound is a relative loudness in % and light a raw 0 to 1023 value, as the hardware delivers; both are converted to dB and lux only if calibrated later. Air quality is a raw 0 to 1023 index, never CO2 | Claim dB and lux without calibration | Honest units; the report states what is measured | The criteria for sound, light and air quality are relative or placeholders, not regulation-based |
+| D19 | Browsers may call the API only from listed origins (`CORS_ORIGINS`); demo mode allows the usual local dev servers; never a wildcard | Allow every origin | UIs on another port work without opening the API to every site | Production must set the list explicitly |
 
 ### 4.2 Deviations we accept
 
@@ -198,7 +201,7 @@ contract.
 
 ### 4.4 Open decisions
 
-Tracked as `Decision:` issues. Not decided here: transport per link (Comm. A to D), criteria and their sources,
+Tracked as `Decision:` issues. Not decided here: transport of Comm. C and D, criteria and their sources,
 aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, how future time slots
 are scored (current, historical or predicted conditions), data retention on the Pi, authentication scheme, frontend
 stack.
