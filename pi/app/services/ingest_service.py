@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from app.config import PLAUSIBLE_RANGE, Settings
-from app.domain.models import Quantity, Reading
+from app.domain.models import UNITS, Quantity, Reading
 from app.ports.sources import Ack, IncomingMessage
 from app.repositories.base import ReadingRepository, RoomRepository
 from app.services.gap_service import GapService
@@ -36,6 +36,8 @@ class IngestService:
             quantity = Quantity(message.quantity)
         except ValueError:
             return Ack(False, f"unknown quantity {message.quantity!r}")
+        if message.unit != UNITS[quantity]:
+            return Ack(False, f"unit {message.unit!r} does not match {UNITS[quantity]!r} for {quantity.value}")
         if self._rooms.room(message.room_id) is None:
             return Ack(False, f"unknown room {message.room_id!r}")
         if message.timestamp.tzinfo is None:

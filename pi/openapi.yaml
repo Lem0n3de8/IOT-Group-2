@@ -331,9 +331,10 @@ components:
       type: string
       enum: [temperature, co2, humidity, sound, light, pressure, airQuality]
       description: |
-        Units: temperature in °C, co2 in ppm, humidity in % relative, sound in dB(A), light in lux, pressure in hPa,
-        airQuality as an index (unit set by the sensor). Which quantities exist depends on the hardware; `co2` is
-        pending confirmation that the air-quality sensor reports CO2 or an equivalent (decisions #1 and #4).
+        Units: temperature in °C, humidity in % relative, sound in dB (approximate: calibrated against a reference
+        meter, averaged over about a minute), light in lux (converted and calibrated on the node, approximate),
+        pressure in hPa, airQuality as the sensor's raw index 0-1023 (relative to the sensor; not CO2, never ppm).
+        `co2` in ppm exists only if a real CO2 sensor is added; the current hardware has none.
     Error:
       type: object
       required: [code, message]

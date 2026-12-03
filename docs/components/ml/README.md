@@ -11,10 +11,12 @@ Finds the criteria and desired profiles in European and national regulations and
 - Provides the criteria and default desired profiles (trapezoid a, b, c, d per criterion, with source) that the Pi loads.
 - Boundary with the Pi scoring logic is decision [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5).
 
+Contract: a machine-readable profile file plus `criteria.md` in this folder, with every threshold, its standard and clause.
+
 ## Decisions
 
-A machine-readable profile file plus `criteria.md` in this folder: every threshold with its standard and clause.
+Criteria and sources: [#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4). Aggregation method and ML boundary: [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5). How future time slots are scored: [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64).
 
 ## Contribution to the report
 
-Criteria and sources: [#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4). Aggregation method and ML boundary: [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5).
+The criteria table with regulatory sources, the decision tree or model description, and pseudocode of the compliance mapping.

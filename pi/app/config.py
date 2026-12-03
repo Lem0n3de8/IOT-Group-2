@@ -18,7 +18,7 @@ PLAUSIBLE_RANGE: dict[Quantity, tuple[float, float]] = {
     Quantity.SOUND: (20.0, 140.0),
     Quantity.LIGHT: (0.0, 120000.0),
     Quantity.PRESSURE: (800.0, 1100.0),
-    Quantity.AIR_QUALITY: (0.0, 1000.0),
+    Quantity.AIR_QUALITY: (0.0, 1023.0),  # 10-bit analog reading
 }
 
 

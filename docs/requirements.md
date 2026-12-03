@@ -119,7 +119,7 @@ Out of scope for now: room booking, end-user accounts, a native mobile app.
 
 | ID | Requirement | Stories | Brief |
 |---|---|---|---|
-| FR1 | The system collects temperature, CO2, humidity and sound from each instrumented room at a regular interval and stores them with a timestamp | US7, US10 | T1, T2 |
+| FR1 | The system collects the sensor quantities of each instrumented room (temperature, humidity, sound, light, pressure, an air-quality index; CO2 if a CO2 sensor is added) at a regular interval and stores them with a timestamp | US7, US10 | T1, T2 |
 | FR2 | The system retrieves room facilities and calendar events from their web services and stores or caches them | US2, US3, US12 | T1, T2 |
 | FR3 | The system detects that a sensor has stopped reporting and records the start and end of the gap | US11, US14 | T6 (UI2) |
 | FR4 | The system maps each raw measurement to a compliance value in [0, 1] using a desired profile. The default profile comes from a European or national standard | US5 | T3, T4 |
