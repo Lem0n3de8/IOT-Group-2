@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timezone
 
 from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room
 
@@ -10,6 +11,7 @@ class MemoryReadingRepository:
         self._rows: list[Reading] = []
 
     def add(self, reading: Reading) -> None:
+        reading = replace(reading, timestamp=reading.timestamp.astimezone(timezone.utc))  # as PostgreSQL returns it
         # Same key as the database (sensor, timestamp): a retried message is stored once.
         if not any(r.room_id == reading.room_id and r.quantity == reading.quantity
                    and r.timestamp == reading.timestamp for r in self._rows):
@@ -52,8 +54,11 @@ class MemoryRoomRepository:
         )
 
     def replace_rooms(self, rooms: list[Room], facilities: dict[str, list[Facility]]) -> None:
-        self._rooms = {r.id: r for r in rooms}
-        self._facilities = {k: list(v) for k, v in facilities.items()}
+        # Upsert. A sync never removes a room (same rule as the PostgreSQL repository).
+        for r in rooms:
+            self._rooms[r.id] = r
+            self._facilities[r.id] = list(facilities.get(r.id, []))
 
     def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
-        self._events = [e for e in self._events if not (e.end > start and e.start < end)] + list(events)
+        keep = [e for e in self._events if not (e.end > start and e.start < end)]
+        self._events = keep + [e for e in events if e.room_id in self._rooms]
