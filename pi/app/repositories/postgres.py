@@ -13,9 +13,10 @@ Rules:
   a deliberate act, not a side effect of a sync.
 * Retention and aggregation of old readings: decision #65.
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import psycopg
 
@@ -41,7 +42,7 @@ class Database:
 
 
 def _utc(value: datetime) -> datetime:
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 class PostgresReadingRepository:
@@ -107,7 +108,9 @@ class PostgresRoomRepository:
 
     def facilities(self, room_id: str) -> list[Facility]:
         with self._db.connect() as conn:
-            rows = conn.execute("SELECT type, quantity FROM facility WHERE room_id = %s ORDER BY type", (room_id,)).fetchall()
+            rows = conn.execute(
+                "SELECT type, quantity FROM facility WHERE room_id = %s ORDER BY type", (room_id,)
+            ).fetchall()
         return [Facility(*row) for row in rows]
 
     def events(self, room_id: str, start: datetime, end: datetime) -> list[CalendarEvent]:
@@ -130,8 +133,9 @@ class PostgresRoomRepository:
                 )
                 conn.execute("DELETE FROM facility WHERE room_id = %s", (r.id,))
                 for f in facilities.get(r.id, []):
-                    conn.execute("INSERT INTO facility (room_id, type, quantity) VALUES (%s, %s, %s)",
-                                 (r.id, f.type, f.quantity))
+                    conn.execute(
+                        "INSERT INTO facility (room_id, type, quantity) VALUES (%s, %s, %s)", (r.id, f.type, f.quantity)
+                    )
 
     def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
         with self._db.connect() as conn:
@@ -140,7 +144,8 @@ class PostgresRoomRepository:
             for e in events:
                 if e.room_id in known:  # events of rooms we do not know are ignored, not an error
                     conn.execute(
-                        "INSERT INTO calendar_event (room_id, start_ts, end_ts) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                        """INSERT INTO calendar_event (room_id, start_ts, end_ts) VALUES (%s, %s, %s)
+                           ON CONFLICT DO NOTHING""",
                         (e.room_id, _utc(e.start), _utc(e.end)),
                     )
 

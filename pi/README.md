@@ -31,6 +31,14 @@ TEST_DATABASE_URL=postgresql://roomrank:testonly@127.0.0.1:54329/roomrank_test p
 
 Without `TEST_DATABASE_URL` those tests are skipped and everything else still runs.
 
+### Checks that CI also runs
+
+```bash
+ruff check . && ruff format --check .    # lint (including security rules) and formatting
+bandit -q -r app                         # common security mistakes
+pip-audit .                              # known vulnerabilities in dependencies
+```
+
 ## Layout and rules
 
 ```
@@ -56,11 +64,11 @@ if a change needs an arrow that is not in the list, change the design first, not
 |---|---|
 | scoring: compliance, AHP, aggregate | ranking service and `/ranking` (#29, #33) |
 | ingest with validation and ack-after-commit | real ingest transport adapter (after #1) |
-| PostgreSQL repositories, migration runner | `/criteria` and the criteria loader (#4) |
+| PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
 | sync service and scheduler, simulator that keeps pushing | auth (#45) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
-| API 1 routes, contract test, OpenAPI validity, CI workflow | linting and static analysis in CI (#36) |
+| API 1 routes, contract test, OpenAPI validity, CI workflow | CI run verified on GitHub (#36) |
 
 Background jobs run in the app's lifespan (`app/scheduler.py`): gap scan every 30 s, facilities and calendar sync every
-5 min, and, with `PI_SIMULATOR=1`, a simulated sensor round every minute. Intervals are environment settings
+5 min, criteria reload when the file changes (every minute), and, with `PI_SIMULATOR=1`, a simulated sensor round every minute. Intervals are environment settings
 (`.env.example`).

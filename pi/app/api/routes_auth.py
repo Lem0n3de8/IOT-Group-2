@@ -1,4 +1,5 @@
 """Admin login (bonus). TODO issue #45, after decision #7."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter

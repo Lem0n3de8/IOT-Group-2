@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.config import PLAUSIBLE_RANGE, Settings
 from app.domain.models import UNITS, Quantity, Reading
 from app.ports.sources import Ack, IncomingMessage
 from app.repositories.base import ReadingRepository, RoomRepository
 from app.services.gap_service import GapService
-
 
 log = logging.getLogger(__name__)
 
@@ -19,8 +18,14 @@ class IngestService:
     An invalid or unsaved message is never acknowledged, so the node retries (sequence diagram 04).
     """
 
-    def __init__(self, readings: ReadingRepository, rooms: RoomRepository, settings: Settings,
-                 clock=lambda: datetime.now(timezone.utc), gaps: GapService | None = None) -> None:
+    def __init__(
+        self,
+        readings: ReadingRepository,
+        rooms: RoomRepository,
+        settings: Settings,
+        clock=lambda: datetime.now(UTC),
+        gaps: GapService | None = None,
+    ) -> None:
         self._readings, self._rooms, self._settings, self._clock, self._gaps = readings, rooms, settings, clock, gaps
 
     def accept(self, message: IncomingMessage) -> Ack:
@@ -47,7 +52,7 @@ class IngestService:
         low, high = PLAUSIBLE_RANGE[quantity]
         if not (low <= message.value <= high):
             return Ack(False, f"{quantity.value} value {message.value} outside plausible range")
-        stamp = message.timestamp.astimezone(timezone.utc)
+        stamp = message.timestamp.astimezone(UTC)
         try:
             previous = self._readings.latest(message.room_id).get(quantity)
             self._readings.add(Reading(message.room_id, quantity, stamp, message.value))

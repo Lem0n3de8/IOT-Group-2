@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from app.domain.criteria import Criterion
 from app.domain.models import CalendarEvent, Facility, Room
 
 
@@ -47,3 +48,13 @@ class CalendarSource(Protocol):
     """Flow F3. Pulled by the Pi (Comm. D). Time and room only (NFR5)."""
 
     def fetch(self, start: datetime, end: datetime) -> list[CalendarEvent]: ...
+
+
+class CriteriaSource(Protocol):
+    """Flow F8: criteria and default profiles delivered by the decision-model work, versioned in the repository."""
+
+    def load(self) -> list[Criterion]:
+        """Read and validate. Raises ``CriteriaError`` if the delivery is invalid."""
+
+    def fingerprint(self) -> str:
+        """Changes whenever the delivered file changes (used to reload without a restart)."""

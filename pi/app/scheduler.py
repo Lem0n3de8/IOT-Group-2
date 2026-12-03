@@ -3,6 +3,7 @@
 Jobs run in a worker thread (services are synchronous), failures are logged and never stop the loop, and a slow
 job delays only its own next run.
 """
+
 from __future__ import annotations
 
 import asyncio
