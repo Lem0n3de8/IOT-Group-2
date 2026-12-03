@@ -1,16 +1,70 @@
 # Sensors and Arduino
 
-**Owner:** Misael
+**Owner:** Misael | Design, contracts and decisions: [docs/components/sensors/](../docs/components/sensors/README.md)
 
-Arduino firmware and sensor wiring for the room sensors (temperature, humidity, sound, light, pressure, air quality; see the component doc for the confirmed list), plus the emergency module if built. Also a **sensor simulator** so the rest of the team can work without the hardware.
+Arduino firmware that reads the room sensors and publishes them to the Raspberry Pi over MQTT (Comm. B), the
+message contract, and two Python tools for the Pi side.
 
-Design, contracts and decisions: [docs/components/sensors/](../docs/components/sensors/README.md).
+## Stack
 
-## Interfaces
+Arduino Uno + Ethernet shield + Arduino Sensor Kit Base (Grove) + Grove Air Quality Sensor v1.3. Arduino IDE 2,
+C++. Mosquitto as MQTT broker on the Pi. Python 3.11 tools with `paho-mqtt` and `pyserial`.
 
-- Comm. A: sensors to Arduino
-- Comm. B: Arduino to Raspberry Pi (message format agreed with the Pi owner)
+## Layout
 
-## Stack and run instructions
+```
+firmware/sensor_node_mqtt/          final firmware: sensors -> JSON -> MQTT over Ethernet
+firmware/sensor_node_serial_test/   same sensors and JSON, printed on USB serial (test, USB fallback)
+message-schema.json                 Comm. B contract (JSON Schema), with message-example.json
+tools/mqtt_listen.py                subscribes and prints what the Pi receives; reference mapping for the Pi
+tools/serial_to_mqtt.py             USB fallback: serial JSON lines -> MQTT, same topics
+```
 
-TBD. Decided in a `Decision:` issue, then written here.
+## Run
+
+### 1. Broker on the Pi (once)
+
+```bash
+sudo apt install mosquitto mosquitto-clients
+printf "listener 1883\nallow_anonymous true\n" | sudo tee /etc/mosquitto/conf.d/local.conf
+sudo systemctl enable --now mosquitto
+sudo systemctl restart mosquitto
+hostname -I                                   # the Pi's IP, needed in the firmware
+```
+
+Mosquitto 2 only accepts local clients without the `listener` line. `allow_anonymous` is for the closed lab
+network only; securing the broker is part of the security work (#45).
+
+### 2. Firmware
+
+1. Arduino IDE, Library Manager: install `Arduino_SensorKit` and `PubSubClient` (Nick O'Leary).
+2. Stack the boards: Uno, then the Ethernet shield, then the Sensor Kit Base. Air quality sensor on A1.
+3. Test the sensors without network: upload `sensor_node_serial_test`, Serial Monitor at 9600 baud. One JSON
+   line every 5 s.
+4. Open `sensor_node_mqtt`, set `BROKER_IP` (and `ROOM_ID`, last byte of `MAC` for each extra node), upload.
+   Connect the Ethernet shield to the same network as the Pi. The LED on D6 is on while connected.
+
+### 3. Check on the Pi
+
+```bash
+mosquitto_sub -h localhost -t 'confortroom/#' -v            # raw messages
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r sensors/tools/requirements.txt
+python sensors/tools/mqtt_listen.py                          # validated, split per quantity, lost messages
+```
+
+Without hardware, publish the example message by hand:
+
+```bash
+mosquitto_pub -h localhost -t confortroom/room-a/sensors -f sensors/message-example.json
+```
+
+### USB fallback (no Ethernet)
+
+Upload `sensor_node_serial_test`, plug the Arduino into the Pi by USB, then:
+
+```bash
+python sensors/tools/serial_to_mqtt.py --room room-a        # same topics and messages as the MQTT firmware
+```
+
+Close the Arduino IDE Serial Monitor first: only one program can open the serial port.
