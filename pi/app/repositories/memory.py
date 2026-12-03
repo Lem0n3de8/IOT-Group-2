@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen
 
@@ -11,10 +11,12 @@ class MemoryReadingRepository:
         self._rows: list[Reading] = []
 
     def add(self, reading: Reading) -> None:
-        reading = replace(reading, timestamp=reading.timestamp.astimezone(timezone.utc))  # as PostgreSQL returns it
+        reading = replace(reading, timestamp=reading.timestamp.astimezone(UTC))  # as PostgreSQL returns it
         # Same key as the database (sensor, timestamp): a retried message is stored once.
-        if not any(r.room_id == reading.room_id and r.quantity == reading.quantity
-                   and r.timestamp == reading.timestamp for r in self._rows):
+        if not any(
+            r.room_id == reading.room_id and r.quantity == reading.quantity and r.timestamp == reading.timestamp
+            for r in self._rows
+        ):
             self._rows.append(reading)
 
     def latest(self, room_id: str) -> dict[Quantity, Reading]:
@@ -30,12 +32,17 @@ class MemoryReadingRepository:
             key = (r.room_id, r.quantity)
             if key not in seen or r.timestamp > seen[key]:
                 seen[key] = r.timestamp
-        return [SensorSeen(room, q, ts) for (room, q), ts in sorted(seen.items(), key=lambda kv: (kv[0][0], kv[0][1].value))]
+        return [
+            SensorSeen(room, q, ts) for (room, q), ts in sorted(seen.items(), key=lambda kv: (kv[0][0], kv[0][1].value))
+        ]
 
     def between(self, room_id, quantity, start: datetime, end: datetime) -> list[Reading]:
         return sorted(
-            (r for r in self._rows
-             if r.room_id == room_id and (quantity is None or r.quantity == quantity) and start <= r.timestamp <= end),
+            (
+                r
+                for r in self._rows
+                if r.room_id == room_id and (quantity is None or r.quantity == quantity) and start <= r.timestamp <= end
+            ),
             key=lambda r: r.timestamp,
         )
 
@@ -93,5 +100,7 @@ class MemoryGapRepository:
         self._gaps.append(SensorGap(room_id, quantity, start, end))
 
     def gaps(self, room_id: str, start: datetime, end: datetime) -> list[SensorGap]:
-        return sorted((g for g in self._gaps if g.room_id == room_id and g.start < end and (g.end is None or g.end > start)),
-                      key=lambda g: g.start)
+        return sorted(
+            (g for g in self._gaps if g.room_id == room_id and g.start < end and (g.end is None or g.end > start)),
+            key=lambda g: g.start,
+        )

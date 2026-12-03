@@ -37,4 +37,15 @@ jobs:
           cache: pip
           cache-dependency-path: pi/pyproject.toml
       - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: bandit -q -r app  # common security mistakes in the code
       - run: python -m pytest -q  # unit, API, contract (incl. OpenAPI validity), architecture, PostgreSQL
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pip-audit && pip-audit --progress-spinner off pi  # known vulnerabilities in dependencies

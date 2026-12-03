@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.config import Settings
 from app.domain.models import Quantity, SensorGap
@@ -31,8 +31,9 @@ class GapService:
     * both are idempotent, so running them twice or racing them is harmless
     """
 
-    def __init__(self, readings: ReadingRepository, gaps: GapRepository, settings: Settings,
-                 clock=lambda: datetime.now(timezone.utc)) -> None:
+    def __init__(
+        self, readings: ReadingRepository, gaps: GapRepository, settings: Settings, clock=lambda: datetime.now(UTC)
+    ) -> None:
         self._readings, self._gaps, self._settings, self._clock = readings, gaps, settings, clock
 
     def limit(self, quantity: Quantity) -> timedelta:
@@ -54,8 +55,12 @@ class GapService:
             if now - seen.last_seen > self.limit(seen.quantity):
                 if self._gaps.open_gap(seen.room_id, seen.quantity, seen.last_seen):
                     opened += 1
-                    log.warning("sensor silent room=%s quantity=%s since=%s", seen.room_id, seen.quantity.value,
-                                seen.last_seen.isoformat())
+                    log.warning(
+                        "sensor silent room=%s quantity=%s since=%s",
+                        seen.room_id,
+                        seen.quantity.value,
+                        seen.last_seen.isoformat(),
+                    )
             else:
                 self._gaps.close_gap(seen.room_id, seen.quantity, seen.last_seen)
         return opened
@@ -65,5 +70,7 @@ class GapService:
 
     def status(self) -> list[SensorState]:
         now = self._clock()
-        return [SensorState(s.room_id, s.quantity, s.last_seen, now - s.last_seen > self.limit(s.quantity))
-                for s in self._readings.last_seen()]
+        return [
+            SensorState(s.room_id, s.quantity, s.last_seen, now - s.last_seen > self.limit(s.quantity))
+            for s in self._readings.last_seen()
+        ]

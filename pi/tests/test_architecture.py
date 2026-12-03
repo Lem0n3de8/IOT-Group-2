@@ -1,4 +1,5 @@
 """Dependency rules of docs/architecture.md section 3.3, checked on the imports (coupling)."""
+
 import ast
 from pathlib import Path
 

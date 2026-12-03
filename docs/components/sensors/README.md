@@ -19,7 +19,7 @@ and, optionally, the uncalibrated `raw` reading. The Pi rejects a message whose 
 | Quantity | Unit sent | Calibration and caveats |
 |---|---|---|
 | Temperature | °C | |
-| Humidity | % relative | |
+| Humidity | % (relative humidity) | |
 | Sound | dB (approximate) | Calibrated against a reference sound meter (a phone app is enough) at 2 to 3 levels. Sent as a short-window average (about a minute), not a single sample. Not true A-weighting |
 | Light | lux (approximate) | Converted with a calibration curve against a reference lux meter, or directly if the module is a digital lux chip. Raw reading may be sent in `raw` |
 | Air pressure | hPa | Not a comfort criterion |

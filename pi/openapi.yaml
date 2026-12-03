@@ -412,7 +412,7 @@ components:
         end: { type: string, format: date-time }
     Criterion:
       type: object
-      required: [name, unit, profile, source]
+      required: [name, unit, profile, source, basis]
       properties:
         name: { $ref: '#/components/schemas/Quantity' }
         unit: { type: string }
@@ -420,6 +420,12 @@ components:
         source:
           type: string
           description: The standard and clause that support the default profile.
+        basis:
+          type: string
+          enum: [regulation, relative, placeholder]
+          description: |
+            regulation: from a standard; relative: derived from the sensor's own baseline (not regulation-based);
+            placeholder: not sourced yet.
     Profile:
       type: object
       description: |

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class Quantity(str, Enum):
+class Quantity(StrEnum):
     TEMPERATURE = "temperature"
     CO2 = "co2"  # only if a real CO2 sensor is obtained; the current air-quality sensor is an index (see AIR_QUALITY)
     HUMIDITY = "humidity"

@@ -1,12 +1,14 @@
 """API 2: the ranking (tag ``API 2 - Ranking``). TODO issue #33."""
+
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from app.api.deps import Container, container
 from app.api.errors import not_implemented
-from app.api.schemas import UtcDatetime
+from app.api.schemas import CriterionOut, UtcDatetime
 
 router = APIRouter(prefix="/api/v1", tags=["API 2 - Ranking"])
 
@@ -27,6 +29,7 @@ def get_ranking(
     raise not_implemented("#33")
 
 
-@router.get("/criteria")
-def list_criteria():
-    raise not_implemented("#4")
+@router.get("/criteria", response_model=list[CriterionOut])
+def list_criteria(c: Container = Depends(container)):
+    """The criteria in use with their default profiles and the source of every threshold (NFR12)."""
+    return [CriterionOut.of(x) for x in c.criteria.criteria()]

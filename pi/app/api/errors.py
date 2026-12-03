@@ -27,8 +27,9 @@ def install(app: FastAPI) -> None:
         # The contract documents 400 with {code, message}, not FastAPI's default 422 body.
         first = exc.errors()[0] if exc.errors() else {}
         where = ".".join(str(p) for p in first.get("loc", ())[1:])
-        return JSONResponse({"code": "invalid_parameter", "message": f"{where}: {first.get('msg', 'invalid')}"},
-                            status_code=400)
+        return JSONResponse(
+            {"code": "invalid_parameter", "message": f"{where}: {first.get('msg', 'invalid')}"}, status_code=400
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException) -> JSONResponse:

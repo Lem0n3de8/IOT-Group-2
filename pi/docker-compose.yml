@@ -3,6 +3,10 @@ services:
   api:
     build: .
     env_file: .env
+    environment:
+      CRITERIA_FILE: /srv/ml/criteria.json  # delivered by the decision-model work, hot-reloaded
+    volumes:
+      - ../ml:/srv/ml:ro
     ports: ["8000:8000"]
     depends_on: [db]
     restart: unless-stopped

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -10,7 +10,7 @@ from app.repositories.memory import MemoryGapRepository, MemoryReadingRepository
 from app.services.gap_service import GapService
 from app.services.ingest_service import IngestService
 
-T0 = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
 TEMP = Quantity.TEMPERATURE
 LIMIT = timedelta(seconds=120)  # 60 s interval x factor 2
 
@@ -106,7 +106,7 @@ def test_status_marks_only_the_silent_quantity(world):
 
 
 def test_gap_bookkeeping_failure_does_not_undo_the_acknowledgement(world):
-    clock, readings, gaps, push = world
+    clock, readings, _, push = world
     push(T0)
 
     class Broken(MemoryGapRepository):
