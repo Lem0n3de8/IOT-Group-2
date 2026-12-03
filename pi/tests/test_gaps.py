@@ -4,7 +4,7 @@ import pytest
 
 from app.adapters.simulator import SimulatedFacilities
 from app.config import Settings
-from app.domain.models import Quantity, Reading
+from app.domain.models import UNITS, Quantity, Reading
 from app.ports.sources import IncomingMessage
 from app.repositories.memory import MemoryGapRepository, MemoryReadingRepository, MemoryRoomRepository
 from app.services.gap_service import GapService
@@ -33,7 +33,7 @@ def world():
 
     def push(at, value=21.0, quantity="temperature"):
         clock.now = max(clock.now, at)
-        return ingest.accept(IncomingMessage("room-a", quantity, at, value))
+        return ingest.accept(IncomingMessage("room-a", quantity, at, value, UNITS[Quantity(quantity)]))
 
     return clock, readings, gaps, push
 
@@ -118,4 +118,4 @@ def test_gap_bookkeeping_failure_does_not_undo_the_acknowledgement(world):
     rooms.replace_rooms(*SimulatedFacilities().fetch())
     ingest = IngestService(readings, rooms, Settings(), clock=clock, gaps=broken)
     clock.now = T0 + timedelta(minutes=5)
-    assert ingest.accept(IncomingMessage("room-a", "temperature", clock.now, 21.0)).accepted
+    assert ingest.accept(IncomingMessage("room-a", "temperature", clock.now, 21.0, "°C")).accepted

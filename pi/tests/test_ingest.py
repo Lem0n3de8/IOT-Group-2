@@ -17,7 +17,7 @@ def make(readings=None):
 
 
 def msg(**kw):
-    base = dict(room_id="room-a", quantity="temperature", timestamp=NOW, value=21.0)
+    base = dict(room_id="room-a", quantity="temperature", timestamp=NOW, value=21.0, unit="°C")
     return IncomingMessage(**{**base, **kw})
 
 
@@ -30,7 +30,8 @@ def test_valid_message_is_stored_and_acknowledged():
 def test_invalid_messages_are_rejected_and_not_stored():
     svc, repo = make()
     for bad in (msg(quantity="radon"), msg(room_id="nope"), msg(value=500.0),
-                msg(timestamp=NOW + timedelta(hours=1)), msg(timestamp=NOW.replace(tzinfo=None)), msg(kind="alert")):
+                msg(timestamp=NOW + timedelta(hours=1)), msg(timestamp=NOW.replace(tzinfo=None)), msg(kind="alert"),
+                msg(unit="°F"), msg(unit=None), msg(quantity="co2", value=700.0, unit="ppm", room_id="nope")):
         ack = svc.accept(bad)
         assert not ack.accepted and ack.reason
     assert repo.latest("room-a") == {}
@@ -57,3 +58,22 @@ def test_a_retried_message_is_stored_once():
     svc, repo = make()
     assert svc.accept(msg()).accepted and svc.accept(msg()).accepted
     assert len(repo.between("room-a", None, NOW - timedelta(hours=1), NOW + timedelta(hours=1))) == 1
+
+
+def test_the_unit_must_match_the_quantity():
+    svc, repo = make()
+    ack = svc.accept(msg(unit="%"))
+    assert not ack.accepted and "unit" in ack.reason
+    assert repo.latest("room-a") == {}
+
+
+def test_air_quality_is_an_index_up_to_1023_not_ppm():
+    svc, repo = make()
+    assert svc.accept(msg(quantity="airQuality", value=312.0, unit="index (0-1023)")).accepted
+    assert not svc.accept(msg(quantity="airQuality", value=1024.0, unit="index (0-1023)", timestamp=NOW - timedelta(minutes=1))).accepted
+    assert not svc.accept(msg(quantity="airQuality", value=312.0, unit="ppm", timestamp=NOW - timedelta(minutes=2))).accepted
+
+
+def test_the_optional_raw_reading_is_accepted_and_ignored_for_now():
+    svc, repo = make()
+    assert svc.accept(msg(quantity="light", value=420.0, unit="lux", raw=655.0)).accepted

@@ -12,10 +12,12 @@ Serves the shared university calendar (Comm. D) and the room facilities (Comm. C
 - Comm. D: calendar events per room and period, time and room only, no personal names.
 - Payload contracts go in this folder once decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) is closed.
 
+Contract: the Pi's view of the same data is in `pi/openapi.yaml` (events, facilities); the payload contracts of Comm. C and D follow decision #2.
+
 ## Decisions
 
-The Pi's view of the same data is in `pi/openapi.yaml` (events, facilities).
+Transport and payloads: [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2).
 
 ## Contribution to the report
 
-Transport and payloads: [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2).
+The payload examples, how the mock data was built, and a short justification of the Comm. C and D protocols (task T1).

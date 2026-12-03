@@ -7,7 +7,7 @@ from enum import Enum
 
 class Quantity(str, Enum):
     TEMPERATURE = "temperature"
-    CO2 = "co2"  # pending: does the air-quality sensor report CO2? (issues #1, #4)
+    CO2 = "co2"  # only if a real CO2 sensor is obtained; the current air-quality sensor is an index (see AIR_QUALITY)
     HUMIDITY = "humidity"
     SOUND = "sound"
     LIGHT = "light"
@@ -19,10 +19,10 @@ UNITS: dict[Quantity, str] = {
     Quantity.TEMPERATURE: "°C",
     Quantity.CO2: "ppm",
     Quantity.HUMIDITY: "%",
-    Quantity.SOUND: "dB(A)",
+    Quantity.SOUND: "dB",  # approximate, calibrated against a reference meter (decision with Misael)
     Quantity.LIGHT: "lux",
     Quantity.PRESSURE: "hPa",
-    Quantity.AIR_QUALITY: "index",
+    Quantity.AIR_QUALITY: "index (0-1023)",  # raw analog index, relative to the sensor; not CO2 and not ppm
 }
 
 
