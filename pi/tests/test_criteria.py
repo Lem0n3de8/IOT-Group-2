@@ -25,7 +25,7 @@ GOOD = {
         },
         {
             "name": "sound",
-            "unit": "dB",
+            "unit": "% (relative loudness)",
             "profile": {"c": 35, "d": 55},
             "source": "WHO (example)",
             "basis": "regulation",
