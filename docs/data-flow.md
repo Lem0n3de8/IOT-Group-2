@@ -28,7 +28,7 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 | F5 | Pi | UI2 | Readings history, gaps, sensor status, facilities, events | UI2 requests | `pi/openapi.yaml` | On page load, polling |
 | F6 | Pi | Third-party apps | Same routes as F4 and F5 within their access | Client requests | `pi/openapi.yaml` | Client's choice |
 | F7 | Pi | Daniel | Dataset of readings for training and analysis | Daniel requests (API 1 export or database dump) | The same JSON as API 1, or CSV | Once, then on demand |
-| F8 | Daniel | Pi | Criteria and profile file, model artifact | Delivered by pull request into `ml/` | Profile schema in `ml/`; model format agreed in [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) | Per release |
+| F8 | Daniel | Pi | Criteria and profile file, model artifact | Delivered by pull request into `ml/` | [`ml/criteria.json`](../ml/criteria.json) and [`ml/criteria.schema.json`](../ml/criteria.schema.json); model format agreed in [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) | Per release |
 | F9 | Grégoire | Pi | Roles, token rules | Rules written in the security document; Pi implements them | `docs/components/frontend-admin/security.md` | Once, then on change |
 
 Until real sensors exist, a **simulator** produces F1 messages with the same schema, and a mock produces F2 and

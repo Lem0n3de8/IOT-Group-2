@@ -1,14 +1,15 @@
 """Behaviour that exists only with a real database: migrations, durability, failure. Skipped without TEST_DATABASE_URL."""
-import os
-from datetime import datetime, timezone
-from pathlib import Path
 
+import os
+from datetime import UTC, datetime
+
+import psycopg
 import pytest
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
 
-T0 = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def db():
 def test_migrations_apply_once_and_are_idempotent(db):
     from app.repositories.migrate import migrate
 
-    assert migrate(db) == ["001_init.sql"]
+    assert migrate(db) == ["001_init.sql", "002_one_open_gap_per_sensor.sql"]
     assert migrate(db) == []
 
 
@@ -44,7 +45,7 @@ def test_a_failing_migration_leaves_nothing_behind(db, tmp_path):
     from app.repositories.migrate import migrate
 
     (tmp_path / "001_bad.sql").write_text("CREATE TABLE y (a int); SELECT nonsense_function();")
-    with pytest.raises(Exception):
+    with pytest.raises(psycopg.errors.UndefinedFunction):
         migrate(db, tmp_path)
     with db.connect() as conn:
         assert conn.execute("SELECT to_regclass('y')").fetchone()[0] is None

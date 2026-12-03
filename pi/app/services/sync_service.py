@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.ports.sources import CalendarSource, FacilitiesSource
 from app.repositories.base import RoomRepository
-
 
 log = logging.getLogger(__name__)
 
@@ -17,10 +16,23 @@ class SyncService:
     (NFR15), retry at the next interval. See docs/diagrams/10-seq-sync-external-data.puml.
     """
 
-    def __init__(self, rooms: RoomRepository, facilities: FacilitiesSource, calendar: CalendarSource,
-                 clock=lambda: datetime.now(timezone.utc), window_days: int = 14) -> None:
-        self._rooms, self._facilities, self._calendar, self._clock, self._days = rooms, facilities, calendar, clock, window_days
+    def __init__(
+        self,
+        rooms: RoomRepository,
+        facilities: FacilitiesSource,
+        calendar: CalendarSource,
+        clock=lambda: datetime.now(UTC),
+        window_days: int = 14,
+    ) -> None:
+        self._rooms, self._facilities, self._calendar, self._clock, self._days = (
+            rooms,
+            facilities,
+            calendar,
+            clock,
+            window_days,
+        )
         self.last_error: str | None = None
+        self.last_ok_at: datetime | None = None  # last time both sources synced (shown in /health)
 
     def sync(self) -> bool:
         errors: list[str] = []
@@ -36,6 +48,8 @@ class SyncService:
         except Exception as exc:
             errors.append(f"calendar: {exc}")
         self.last_error = "; ".join(errors) or None
+        if not errors:
+            self.last_ok_at = self._clock()
         if errors:
             log.warning("sync failed, keeping last good data: %s", self.last_error)
         return not errors

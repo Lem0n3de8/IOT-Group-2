@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Room
+from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Room
 from app.ports.sources import IncomingMessage
 
 ROOMS = [
@@ -39,7 +39,7 @@ class SimulatedCalendar:
 
 def sensor_messages(now: datetime | None = None) -> list[IncomingMessage]:
     """One round of plausible readings for every room, as a sensor node would push them (F1)."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     out = []
     for i, room in enumerate(ROOMS):
         phase = now.timestamp() / 3600 + i
@@ -49,6 +49,7 @@ def sensor_messages(now: datetime | None = None) -> list[IncomingMessage]:
             Quantity.HUMIDITY: 45 + 3 * i + 5 * math.sin(phase),
             Quantity.SOUND: 38 + 4 * i,
             Quantity.LIGHT: 350 + 80 * i,
+            Quantity.AIR_QUALITY: 180 + 40 * i + 20 * math.sin(phase),
         }
-        out += [IncomingMessage(room.id, q.value, now, round(v, 1)) for q, v in values.items()]
+        out += [IncomingMessage(room.id, q.value, now, round(v, 1), UNITS[q]) for q, v in values.items()]
     return out

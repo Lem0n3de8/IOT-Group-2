@@ -1,0 +1,51 @@
+name: Pi CI
+
+on:
+  pull_request:
+    paths: ["pi/**", ".github/workflows/pi-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["pi/**", ".github/workflows/pi-ci.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pi
+    services:
+      postgres:  # throwaway database for the repository and migration tests; the name must end in _test
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: roomrank
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: roomrank_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U roomrank -d roomrank_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://roomrank:ci-only@localhost:5432/roomrank_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"  # the version on Raspberry Pi OS (Bookworm)
+          cache: pip
+          cache-dependency-path: pi/pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: bandit -q -r app  # common security mistakes in the code
+      - run: python -m pytest -q  # unit, API, contract (incl. OpenAPI validity), architecture, PostgreSQL
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pip-audit && pip-audit --progress-spinner off pi  # known vulnerabilities in dependencies

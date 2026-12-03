@@ -13,13 +13,14 @@ Rules:
   a deliberate act, not a side effect of a sync.
 * Retention and aggregation of old readings: decision #65.
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import psycopg
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room
+from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen
 
 
 class Database:
@@ -41,7 +42,7 @@ class Database:
 
 
 def _utc(value: datetime) -> datetime:
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 class PostgresReadingRepository:
@@ -71,6 +72,14 @@ class PostgresReadingRepository:
             ).fetchall()
         return {Quantity(q): Reading(room_id, Quantity(q), _utc(ts), value) for q, ts, value in rows}
 
+    def last_seen(self) -> list[SensorSeen]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """SELECT s.room_id, s.quantity, max(r.ts) FROM sensor s JOIN reading r ON r.sensor_id = s.id
+                   GROUP BY s.room_id, s.quantity ORDER BY s.room_id, s.quantity"""
+            ).fetchall()
+        return [SensorSeen(room, Quantity(q), _utc(ts)) for room, q, ts in rows]
+
     def between(self, room_id: str, quantity: Quantity | None, start: datetime, end: datetime) -> list[Reading]:
         sql = """SELECT s.quantity, r.ts, r.value FROM reading r JOIN sensor s ON s.id = r.sensor_id
                  WHERE s.room_id = %s AND r.ts BETWEEN %s AND %s"""
@@ -99,7 +108,9 @@ class PostgresRoomRepository:
 
     def facilities(self, room_id: str) -> list[Facility]:
         with self._db.connect() as conn:
-            rows = conn.execute("SELECT type, quantity FROM facility WHERE room_id = %s ORDER BY type", (room_id,)).fetchall()
+            rows = conn.execute(
+                "SELECT type, quantity FROM facility WHERE room_id = %s ORDER BY type", (room_id,)
+            ).fetchall()
         return [Facility(*row) for row in rows]
 
     def events(self, room_id: str, start: datetime, end: datetime) -> list[CalendarEvent]:
@@ -122,8 +133,9 @@ class PostgresRoomRepository:
                 )
                 conn.execute("DELETE FROM facility WHERE room_id = %s", (r.id,))
                 for f in facilities.get(r.id, []):
-                    conn.execute("INSERT INTO facility (room_id, type, quantity) VALUES (%s, %s, %s)",
-                                 (r.id, f.type, f.quantity))
+                    conn.execute(
+                        "INSERT INTO facility (room_id, type, quantity) VALUES (%s, %s, %s)", (r.id, f.type, f.quantity)
+                    )
 
     def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
         with self._db.connect() as conn:
@@ -132,6 +144,52 @@ class PostgresRoomRepository:
             for e in events:
                 if e.room_id in known:  # events of rooms we do not know are ignored, not an error
                     conn.execute(
-                        "INSERT INTO calendar_event (room_id, start_ts, end_ts) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                        """INSERT INTO calendar_event (room_id, start_ts, end_ts) VALUES (%s, %s, %s)
+                           ON CONFLICT DO NOTHING""",
                         (e.room_id, _utc(e.start), _utc(e.end)),
                     )
+
+
+class PostgresGapRepository:
+    """Gaps of a sensor. At most one gap per sensor is open, guaranteed by a partial unique index (migration 002)."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def open_gap(self, room_id: str, quantity: Quantity, start: datetime) -> bool:
+        with self._db.connect() as conn:
+            cur = conn.execute(
+                """INSERT INTO sensor_gap (sensor_id, from_ts)
+                   SELECT id, %s FROM sensor WHERE room_id = %s AND quantity = %s
+                   ON CONFLICT DO NOTHING""",
+                (_utc(start), room_id, quantity.value),
+            )
+            return cur.rowcount > 0
+
+    def close_gap(self, room_id: str, quantity: Quantity, end: datetime) -> bool:
+        with self._db.connect() as conn:
+            cur = conn.execute(
+                """UPDATE sensor_gap SET to_ts = %s
+                   WHERE to_ts IS NULL AND from_ts <= %s
+                     AND sensor_id = (SELECT id FROM sensor WHERE room_id = %s AND quantity = %s)""",
+                (_utc(end), _utc(end), room_id, quantity.value),
+            )
+            return cur.rowcount > 0
+
+    def add_closed(self, room_id: str, quantity: Quantity, start: datetime, end: datetime) -> None:
+        with self._db.connect() as conn:
+            conn.execute(
+                """INSERT INTO sensor_gap (sensor_id, from_ts, to_ts)
+                   SELECT id, %s, %s FROM sensor WHERE room_id = %s AND quantity = %s""",
+                (_utc(start), _utc(end), room_id, quantity.value),
+            )
+
+    def gaps(self, room_id: str, start: datetime, end: datetime) -> list[SensorGap]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """SELECT s.quantity, g.from_ts, g.to_ts FROM sensor_gap g JOIN sensor s ON s.id = g.sensor_id
+                   WHERE s.room_id = %s AND g.from_ts < %s AND (g.to_ts IS NULL OR g.to_ts > %s)
+                   ORDER BY g.from_ts""",
+                (room_id, _utc(end), _utc(start)),
+            ).fetchall()
+        return [SensorGap(room_id, Quantity(q), _utc(a), _utc(b) if b else None) for q, a, b in rows]

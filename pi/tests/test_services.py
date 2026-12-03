@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities
 from app.config import Settings
@@ -7,14 +7,16 @@ from app.repositories.memory import MemoryReadingRepository, MemoryRoomRepositor
 from app.services.monitoring_service import MonitoringService
 from app.services.sync_service import SyncService
 
-NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 
 
 def test_reading_older_than_twice_the_interval_is_stale():
     repo = MemoryReadingRepository()
     repo.add(Reading("room-a", Quantity.TEMPERATURE, NOW - timedelta(seconds=119), 21.0))
     repo.add(Reading("room-a", Quantity.CO2, NOW - timedelta(seconds=121), 800.0))
-    latest = {x.reading.quantity: x.stale for x in MonitoringService(repo, Settings(), clock=lambda: NOW).latest("room-a")}
+    latest = {
+        x.reading.quantity: x.stale for x in MonitoringService(repo, Settings(), clock=lambda: NOW).latest("room-a")
+    }
     assert latest == {Quantity.TEMPERATURE: False, Quantity.CO2: True}
 
 

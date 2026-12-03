@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from fastapi import Request
 
 from app.services.catalog_service import CatalogService
+from app.services.criteria_service import CriteriaService
+from app.services.gap_service import GapService
 from app.services.ingest_service import IngestService
 from app.services.monitoring_service import MonitoringService
 from app.services.ranking_service import RankingService
@@ -20,6 +22,8 @@ class Container:
     ranking: RankingService
     ingest: IngestService
     sync: SyncService
+    gaps: GapService
+    criteria: CriteriaService
 
 
 def container(request: Request) -> Container:

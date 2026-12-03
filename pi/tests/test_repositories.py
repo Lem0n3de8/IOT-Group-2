@@ -3,15 +3,16 @@
 The PostgreSQL variants run when TEST_DATABASE_URL points at a database whose name ends in ``_test`` (the schema
 is dropped and recreated). Without it they are skipped, so the suite also runs on a laptop without a database.
 """
+
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
 from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room
-from app.repositories.memory import MemoryReadingRepository, MemoryRoomRepository
+from app.repositories.memory import MemoryGapRepository, MemoryReadingRepository, MemoryRoomRepository
 
-T0 = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
 ROOMS = [Room("room-a", "Room A", 24, True), Room("room-b", "Room B", 12)]
 FAC = {"room-a": [Facility("projector", 1), Facility("chair", 24)], "room-b": [Facility("chair", 12)]}
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -21,7 +22,12 @@ def _postgres():
     from urllib.parse import urlparse
 
     from app.repositories.migrate import migrate
-    from app.repositories.postgres import Database, PostgresReadingRepository, PostgresRoomRepository
+    from app.repositories.postgres import (
+        Database,
+        PostgresGapRepository,
+        PostgresReadingRepository,
+        PostgresRoomRepository,
+    )
 
     assert urlparse(URL).path.lstrip("/").endswith("_test"), "refusing to wipe a database not named *_test"
     db = Database(URL)
@@ -29,14 +35,29 @@ def _postgres():
         conn.execute("DROP SCHEMA public CASCADE")
         conn.execute("CREATE SCHEMA public")
     migrate(db)
-    return PostgresReadingRepository(db), PostgresRoomRepository(db)
+    return PostgresReadingRepository(db), PostgresRoomRepository(db), PostgresGapRepository(db)
 
 
-@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set"))])
-def repos(request):
-    readings, rooms = (MemoryReadingRepository(), MemoryRoomRepository()) if request.param == "memory" else _postgres()
+PARAMS = ["memory", pytest.param("postgres", marks=pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set"))]
+
+
+def _make(kind):
+    readings, rooms, gaps = (
+        (MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()) if kind == "memory" else _postgres()
+    )
     rooms.replace_rooms(ROOMS, FAC)
+    return readings, rooms, gaps
+
+
+@pytest.fixture(params=PARAMS)
+def repos(request):
+    readings, rooms, _ = _make(request.param)
     return readings, rooms
+
+
+@pytest.fixture(params=PARAMS)
+def gap_repos(request):
+    return _make(request.param)
 
 
 def test_latest_is_the_newest_reading_per_quantity(repos):
@@ -63,7 +84,10 @@ def test_between_filters_by_time_and_quantity_and_sorts(repos):
     readings.add(Reading("room-a", Quantity.LIGHT, T0 + timedelta(minutes=15), 300.0))
     got = readings.between("room-a", Quantity.SOUND, T0 + timedelta(minutes=10), T0 + timedelta(minutes=20))
     assert [r.value for r in got] == [10.0, 20.0]
-    assert {r.quantity for r in readings.between("room-a", None, T0, T0 + timedelta(hours=1))} == {Quantity.SOUND, Quantity.LIGHT}
+    assert {r.quantity for r in readings.between("room-a", None, T0, T0 + timedelta(hours=1))} == {
+        Quantity.SOUND,
+        Quantity.LIGHT,
+    }
 
 
 def test_timestamps_come_back_as_utc(repos):
@@ -99,10 +123,22 @@ def test_a_room_sync_keeps_its_readings(repos):
 def test_event_sync_replaces_only_its_window_and_ignores_unknown_rooms(repos):
     _, rooms = repos
     day = timedelta(days=1)
-    rooms.replace_events([CalendarEvent("room-a", T0, T0 + timedelta(hours=1)),
-                          CalendarEvent("room-a", T0 + 5 * day, T0 + 5 * day + timedelta(hours=1))], T0 - day, T0 + 10 * day)
-    rooms.replace_events([CalendarEvent("room-a", T0 + 2 * day, T0 + 2 * day + timedelta(hours=1)),
-                          CalendarEvent("ghost", T0, T0 + timedelta(hours=1))], T0 - day, T0 + 3 * day)
+    rooms.replace_events(
+        [
+            CalendarEvent("room-a", T0, T0 + timedelta(hours=1)),
+            CalendarEvent("room-a", T0 + 5 * day, T0 + 5 * day + timedelta(hours=1)),
+        ],
+        T0 - day,
+        T0 + 10 * day,
+    )
+    rooms.replace_events(
+        [
+            CalendarEvent("room-a", T0 + 2 * day, T0 + 2 * day + timedelta(hours=1)),
+            CalendarEvent("ghost", T0, T0 + timedelta(hours=1)),
+        ],
+        T0 - day,
+        T0 + 3 * day,
+    )
     starts = [e.start for e in rooms.events("room-a", T0 - day, T0 + 10 * day)]
     assert starts == [T0 + 2 * day, T0 + 5 * day]  # the first window was replaced, the later event kept
     assert rooms.events("ghost", T0 - day, T0 + 10 * day) == []
@@ -110,7 +146,47 @@ def test_event_sync_replaces_only_its_window_and_ignores_unknown_rooms(repos):
 
 def test_event_overlap_boundaries(repos):
     _, rooms = repos
-    rooms.replace_events([CalendarEvent("room-a", T0, T0 + timedelta(hours=1))], T0 - timedelta(days=1), T0 + timedelta(days=1))
+    rooms.replace_events(
+        [CalendarEvent("room-a", T0, T0 + timedelta(hours=1))], T0 - timedelta(days=1), T0 + timedelta(days=1)
+    )
     assert rooms.events("room-a", T0 + timedelta(hours=1), T0 + timedelta(hours=2)) == []  # ends exactly at the start
     assert rooms.events("room-a", T0 - timedelta(hours=1), T0) == []  # starts exactly at the end
     assert len(rooms.events("room-a", T0 + timedelta(minutes=30), T0 + timedelta(hours=2))) == 1
+
+
+def test_last_seen_is_the_newest_reading_per_sensor(gap_repos):
+    readings, _, _ = gap_repos
+    readings.add(Reading("room-a", Quantity.TEMPERATURE, T0, 20.0))
+    readings.add(Reading("room-a", Quantity.TEMPERATURE, T0 + timedelta(minutes=5), 21.0))
+    readings.add(Reading("room-b", Quantity.CO2, T0, 700.0))
+    seen = {(s.room_id, s.quantity): s.last_seen for s in readings.last_seen()}
+    assert seen == {("room-a", Quantity.TEMPERATURE): T0 + timedelta(minutes=5), ("room-b", Quantity.CO2): T0}
+
+
+def test_only_one_gap_is_open_per_sensor(gap_repos):
+    readings, _, gaps = gap_repos
+    readings.add(Reading("room-a", Quantity.TEMPERATURE, T0, 20.0))
+    assert gaps.open_gap("room-a", Quantity.TEMPERATURE, T0) is True
+    assert gaps.open_gap("room-a", Quantity.TEMPERATURE, T0 + timedelta(minutes=1)) is False
+    assert len(gaps.gaps("room-a", T0 - timedelta(days=1), T0 + timedelta(days=1))) == 1
+
+
+def test_closing_a_gap_sets_its_end_once(gap_repos):
+    readings, _, gaps = gap_repos
+    readings.add(Reading("room-a", Quantity.TEMPERATURE, T0, 20.0))
+    gaps.open_gap("room-a", Quantity.TEMPERATURE, T0)
+    assert gaps.close_gap("room-a", Quantity.TEMPERATURE, T0 + timedelta(minutes=10)) is True
+    assert gaps.close_gap("room-a", Quantity.TEMPERATURE, T0 + timedelta(minutes=11)) is False
+    (gap,) = gaps.gaps("room-a", T0 - timedelta(days=1), T0 + timedelta(days=1))
+    assert gap.start == T0 and gap.end == T0 + timedelta(minutes=10)
+    assert gaps.open_gap("room-a", Quantity.TEMPERATURE, T0 + timedelta(hours=1)) is True  # a new one may open
+
+
+def test_gaps_overlapping_a_window_include_open_ones(gap_repos):
+    readings, _, gaps = gap_repos
+    readings.add(Reading("room-a", Quantity.CO2, T0, 700.0))
+    gaps.add_closed("room-a", Quantity.CO2, T0, T0 + timedelta(hours=1))
+    gaps.open_gap("room-a", Quantity.CO2, T0 + timedelta(hours=3))
+    inside = gaps.gaps("room-a", T0 + timedelta(minutes=30), T0 + timedelta(hours=4))
+    assert [(g.start, g.end) for g in inside] == [(T0, T0 + timedelta(hours=1)), (T0 + timedelta(hours=3), None)]
+    assert gaps.gaps("room-a", T0 + timedelta(hours=1), T0 + timedelta(hours=2)) == []

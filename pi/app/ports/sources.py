@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from app.domain.criteria import Criterion
 from app.domain.models import CalendarEvent, Facility, Room
 
 
@@ -11,6 +12,8 @@ from app.domain.models import CalendarEvent, Facility, Room
 class IncomingMessage:
     """One message from a sensor node (flow F1). The schema is fixed by decision #1.
 
+    ``value`` is already converted and calibrated by the node, in ``unit`` (the node knows its sensor; the Pi stays
+    sensor-agnostic). ``raw`` is the uncalibrated sensor reading, optional, for diagnostics and recalibration.
     ``kind`` is ``"reading"`` or ``"alert"`` (alert is reserved for the emergency module).
     """
 
@@ -18,7 +21,9 @@ class IncomingMessage:
     quantity: str
     timestamp: datetime
     value: float
+    unit: str | None
     kind: str = "reading"
+    raw: float | None = None  # not stored yet; keep it in the message so the node can send it from day one
 
 
 @dataclass(frozen=True)
@@ -43,3 +48,13 @@ class CalendarSource(Protocol):
     """Flow F3. Pulled by the Pi (Comm. D). Time and room only (NFR5)."""
 
     def fetch(self, start: datetime, end: datetime) -> list[CalendarEvent]: ...
+
+
+class CriteriaSource(Protocol):
+    """Flow F8: criteria and default profiles delivered by the decision-model work, versioned in the repository."""
+
+    def load(self) -> list[Criterion]:
+        """Read and validate. Raises ``CriteriaError`` if the delivery is invalid."""
+
+    def fingerprint(self) -> str:
+        """Changes whenever the delivered file changes (used to reload without a restart)."""

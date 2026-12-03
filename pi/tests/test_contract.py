@@ -1,4 +1,5 @@
 """The committed pi/openapi.yaml is the contract: the app must expose its paths, methods and parameters."""
+
 from pathlib import Path
 
 import yaml
@@ -20,14 +21,20 @@ def _param_names(spec, operation, path_item):
 
 
 def operations(spec):
-    return {(m.upper(), path): _param_names(spec, op, item)
-            for path, item in spec["paths"].items() for m, op in item.items() if m in METHODS}
+    return {
+        (m.upper(), path): _param_names(spec, op, item)
+        for path, item in spec["paths"].items()
+        for m, op in item.items()
+        if m in METHODS
+    }
 
 
 def test_app_routes_match_the_contract():
     actual = operations(create_app(Settings()).openapi())
     expected = operations(CONTRACT)
-    assert set(actual) == set(expected), f"missing: {sorted(set(expected) - set(actual))}, extra: {sorted(set(actual) - set(expected))}"
+    assert set(actual) == set(expected), (
+        f"missing: {sorted(set(expected) - set(actual))}, extra: {sorted(set(actual) - set(expected))}"
+    )
 
 
 def test_app_parameters_match_the_contract():
@@ -35,3 +42,9 @@ def test_app_parameters_match_the_contract():
     expected = operations(CONTRACT)
     diffs = {k: (sorted(expected[k]), sorted(actual[k])) for k in expected if expected[k] != actual[k]}
     assert not diffs, f"parameter mismatch (contract, app): {diffs}"
+
+
+def test_the_contract_is_valid_openapi():
+    from openapi_spec_validator import validate
+
+    validate(CONTRACT)

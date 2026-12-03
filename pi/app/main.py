@@ -1,18 +1,25 @@
 """Composition root: the only place that wires adapters, repositories, services and routes together."""
+
 from __future__ import annotations
 
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.adapters.criteria_file import CriteriaFile
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities, sensor_messages
 from app.api import errors, routes_auth, routes_input, routes_ranking
 from app.api.deps import Container
 from app.config import Settings
-from app.repositories.memory import MemoryReadingRepository, MemoryRoomRepository
+from app.repositories.memory import MemoryGapRepository, MemoryReadingRepository, MemoryRoomRepository
 from app.repositories.migrate import migrate
-from app.repositories.postgres import Database, PostgresReadingRepository, PostgresRoomRepository
+from app.repositories.postgres import Database, PostgresGapRepository, PostgresReadingRepository, PostgresRoomRepository
+from app.scheduler import every
 from app.services.catalog_service import CatalogService
+from app.services.criteria_service import CriteriaService
+from app.services.gap_service import GapService
 from app.services.ingest_service import IngestService
 from app.services.monitoring_service import MonitoringService
 from app.services.ranking_service import RankingService
@@ -27,21 +34,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.database_url:
         database = Database(settings.database_url)
         migrate(database)  # fails fast if the database is unreachable or a migration was edited
-        readings, rooms = PostgresReadingRepository(database), PostgresRoomRepository(database)
+        readings, rooms, gap_repo = (
+            PostgresReadingRepository(database),
+            PostgresRoomRepository(database),
+            PostgresGapRepository(database),
+        )
     else:
         logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
-        readings, rooms = MemoryReadingRepository(), MemoryRoomRepository()
+        readings, rooms, gap_repo = MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()
     sync = SyncService(rooms, SimulatedFacilities(), SimulatedCalendar())
-    ingest = IngestService(readings, rooms, settings)
-    container = Container(CatalogService(rooms), MonitoringService(readings, settings), RankingService(), ingest, sync)
+    gaps = GapService(readings, gap_repo, settings)
+    ingest = IngestService(readings, rooms, settings, gaps=gaps)
+    criteria = CriteriaService(CriteriaFile(settings.criteria_file))  # fails fast on an invalid delivery
+    container = Container(
+        CatalogService(rooms), MonitoringService(readings, settings), RankingService(), ingest, sync, gaps, criteria
+    )
 
     if settings.simulator:  # demo data without hardware (decision D6)
         sync.sync()
         for message in sensor_messages():
             ingest.accept(message)
 
-    app = FastAPI(title="RoomRank API", version="0.1.0",
-                  description="Draft implementation. The contract is pi/openapi.yaml.")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        jobs = [
+            asyncio.create_task(every(settings.gap_scan_interval_s, gaps.scan, "gap-scan")),
+            asyncio.create_task(every(settings.sync_interval_s, sync.sync, "sync")),
+            asyncio.create_task(every(settings.criteria_reload_interval_s, criteria.reload_if_changed, "criteria")),
+        ]
+        if settings.simulator:  # keep the demo alive: a simulated node pushes a round every interval
+
+            def push_round():
+                for message in sensor_messages():
+                    ingest.accept(message)
+
+            jobs.append(asyncio.create_task(every(settings.simulator_interval_s, push_round, "simulator")))
+        yield
+        for job in jobs:
+            job.cancel()
+
+    app = FastAPI(
+        title="RoomRank API",
+        version="0.1.0",
+        lifespan=lifespan,
+        description="Draft implementation. The contract is pi/openapi.yaml.",
+    )
     app.state.container = container
     errors.install(app)
     for router in (routes_input.router, routes_ranking.router, routes_auth.router):
@@ -56,9 +93,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:  # a database outage must degrade the answer, not break it
             logging.getLogger(__name__).exception("health check could not read the database")
             degraded = True
-        return {"status": "degraded" if degraded else "ok",
-                "lastReadingAt": max(latest).isoformat() if latest else None,
-                "lastSyncAt": None}  # TODO issue #19: record the sync time
+        return {
+            "status": "degraded" if degraded else "ok",
+            "lastReadingAt": max(latest).isoformat() if latest else None,
+            "lastSyncAt": sync.last_ok_at.isoformat() if sync.last_ok_at else None,
+        }
 
     return app
-
