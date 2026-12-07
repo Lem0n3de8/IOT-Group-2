@@ -4,35 +4,56 @@
     {
       "name": "temperature",
       "unit": "°C",
-      "profile": { "a": 18, "b": 19, "c": 21, "d": 23 },
+      "profile": {
+        "a": 18,
+        "b": 19,
+        "c": 21,
+        "d": 23
+      },
       "source": "Trapezoid from figure 2 of the course brief. PLACEHOLDER: replace with the sourced comfort range (issue #4).",
       "basis": "placeholder"
     },
     {
       "name": "humidity",
       "unit": "%",
-      "profile": { "a": 20, "b": 30, "c": 60, "d": 70 },
+      "profile": {
+        "a": 20,
+        "b": 30,
+        "c": 60,
+        "d": 70
+      },
       "source": "PLACEHOLDER: typical indoor range, not yet sourced (issue #4).",
       "basis": "placeholder"
     },
     {
       "name": "sound",
-      "unit": "dB",
-      "profile": { "c": 35, "d": 55 },
-      "source": "PLACEHOLDER: not yet sourced (issue #4). Sensor is approximate dB, see docs/components/sensors/.",
+      "unit": "% (relative loudness)",
+      "profile": {
+        "c": 15,
+        "d": 40
+      },
+      "source": "PLACEHOLDER: relative loudness (0 = background at start-up, 100 = shouting at the microphone), not dB; not sourced (issue #4). Becomes dB if the sensor is calibrated.",
       "basis": "placeholder"
     },
     {
       "name": "light",
-      "unit": "lux",
-      "profile": { "a": 200, "b": 300, "c": 750, "d": 1000 },
-      "source": "PLACEHOLDER: lighting levels for learning spaces, to be taken from EN 12464-1 (issue #4).",
+      "unit": "raw (0-1023)",
+      "profile": {
+        "a": 100,
+        "b": 250,
+        "c": 900,
+        "d": 1000
+      },
+      "source": "PLACEHOLDER: raw photoresistor value, not lux (issue #4). Becomes lux with a calibration curve; lighting levels then from EN 12464-1.",
       "basis": "placeholder"
     },
     {
       "name": "airQuality",
       "unit": "index (0-1023)",
-      "profile": { "c": 250, "d": 450 },
+      "profile": {
+        "c": 250,
+        "d": 450
+      },
       "source": "PLACEHOLDER: relative to the sensor's fresh-air baseline, to be measured; not regulation-based (issue #4).",
       "basis": "relative"
     }

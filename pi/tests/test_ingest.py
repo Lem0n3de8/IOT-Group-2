@@ -88,4 +88,4 @@ def test_air_quality_is_an_index_up_to_1023_not_ppm():
 
 def test_the_optional_raw_reading_is_accepted_and_ignored_for_now():
     svc, _ = make()
-    assert svc.accept(msg(quantity="light", value=420.0, unit="lux", raw=655.0)).accepted
+    assert svc.accept(msg(quantity="sound", value=3.0, unit="% (relative loudness)", raw=12.0)).accepted

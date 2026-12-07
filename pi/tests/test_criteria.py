@@ -25,7 +25,7 @@ GOOD = {
         },
         {
             "name": "sound",
-            "unit": "dB",
+            "unit": "% (relative loudness)",
             "profile": {"c": 35, "d": 55},
             "source": "WHO (example)",
             "basis": "regulation",
@@ -120,11 +120,14 @@ def test_a_changed_file_is_reloaded_and_a_broken_one_is_refused(tmp_path, caplog
 
 
 def test_the_api_lists_criteria_with_their_sources():
+    """Checks the shape, never Daniel's numbers: editing ml/criteria.json must not require editing Pi tests."""
     client = TestClient(create_app(Settings()))
     body = client.get("/api/v1/criteria").json()
-    temp = next(c for c in body if c["name"] == "temperature")
-    assert set(temp) == {"name", "unit", "profile", "source", "basis"}
-    assert temp["profile"] == {"a": 18.0, "b": 19.0, "c": 21.0, "d": 23.0} and temp["source"]
+    delivered = json.loads((REPO / "ml" / "criteria.json").read_text(encoding="utf-8"))["criteria"]
+    assert [c["name"] for c in body] == [c["name"] for c in delivered]
+    for served, source in zip(body, delivered, strict=True):
+        assert set(served) == {"name", "unit", "profile", "source", "basis"} and served["source"]
+        assert {k: v for k, v in served["profile"].items() if v is not None} == source["profile"]
 
 
 def test_the_app_does_not_start_with_an_invalid_criteria_file(tmp_path):

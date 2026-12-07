@@ -12,13 +12,16 @@ from app.domain.models import Quantity
 # ``stale_factor`` x its interval (docs/diagrams/09-state-sensor-status.puml).
 DEFAULT_INTERVALS: dict[Quantity, int] = {q: 60 for q in Quantity}
 
+# Origins of the usual local frontend dev servers (Vite, Create React App, Vue CLI, preview), for demo mode only.
+DEV_ORIGINS = tuple(f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (3000, 4173, 5173, 8080))
+
 # Plausible ranges used to reject nonsense messages at ingest.
 PLAUSIBLE_RANGE: dict[Quantity, tuple[float, float]] = {
     Quantity.TEMPERATURE: (-30.0, 60.0),
     Quantity.CO2: (250.0, 10000.0),
     Quantity.HUMIDITY: (0.0, 100.0),
-    Quantity.SOUND: (20.0, 140.0),
-    Quantity.LIGHT: (0.0, 120000.0),
+    Quantity.SOUND: (0.0, 100.0),
+    Quantity.LIGHT: (0.0, 1023.0),
     Quantity.PRESSURE: (800.0, 1100.0),
     Quantity.AIR_QUALITY: (0.0, 1023.0),  # 10-bit analog reading
 }
@@ -32,6 +35,12 @@ class Settings:
     intervals: dict[Quantity, int] = field(default_factory=lambda: dict(DEFAULT_INTERVALS))
     max_future_skew_s: int = 300  # reject readings stamped more than this in the future
     max_raw_window_h: int = 24  # API: longer history needs bucketMinutes
+    mqtt_host: str | None = None  # MQTT_HOST: set to enable the Comm. B subscriber (Mosquitto on the Pi: localhost)
+    mqtt_port: int = 1883
+    mqtt_topic_prefix: str = "confortroom"
+    mqtt_username: str | None = None  # from the environment only, never in code or git
+    mqtt_password: str | None = None
+    cors_origins: tuple[str, ...] = ()  # browsers may call the API from these origins only
     criteria_file: Path = Path(__file__).resolve().parents[2] / "ml" / "criteria.json"  # delivered by Daniel (F8)
     criteria_reload_interval_s: int = 60
     gap_scan_interval_s: int = 30  # how often silent sensors are looked for
@@ -41,9 +50,22 @@ class Settings:
     @staticmethod
     def from_env() -> Settings:
         interval = int(os.environ.get("SENSOR_INTERVAL_S", "60"))
+        simulator = os.environ.get("PI_SIMULATOR", "0") == "1"
+        origins = os.environ.get("CORS_ORIGINS")
+        # Demo mode lets the usual local dev servers call the API; anything else must be listed explicitly.
+        if origins is not None:
+            cors = tuple(o.strip() for o in origins.split(",") if o.strip())
+        else:
+            cors = DEV_ORIGINS if simulator else ()
         return Settings(
             database_url=os.environ.get("DATABASE_URL"),
-            simulator=os.environ.get("PI_SIMULATOR", "0") == "1",
+            simulator=simulator,
+            mqtt_host=os.environ.get("MQTT_HOST") or None,
+            mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
+            mqtt_topic_prefix=os.environ.get("MQTT_TOPIC_PREFIX", "confortroom"),
+            mqtt_username=os.environ.get("MQTT_USERNAME") or None,
+            mqtt_password=os.environ.get("MQTT_PASSWORD") or None,
+            cors_origins=cors,
             stale_factor=float(os.environ.get("STALE_FACTOR", "2")),
             intervals={q: interval for q in Quantity},  # FR21: one knob here; per-sensor values come later
             criteria_file=Path(os.environ.get("CRITERIA_FILE", str(Settings.criteria_file))),

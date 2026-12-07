@@ -8,10 +8,9 @@ Administrator dashboard: sensor plots, disconnection periods, stale sensors, roo
 
 ## Interfaces and contracts
 
-- Calls the history routes of the Pi API (readings, gaps, sensor status), which are admin-only once token protection is on.
+- Calls the history routes of the Pi API (readings, gaps, sensor status), which are admin-only once token protection
+  is on; contract: [`pi/openapi.yaml`](../../../pi/openapi.yaml).
 - Stories US10 to US14, US17, US18 in [requirements](../../requirements.md).
-
-Contract with the Pi: [`pi/openapi.yaml`](../../../pi/openapi.yaml).
 
 ## Decisions
 

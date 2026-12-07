@@ -11,39 +11,40 @@ ActorBorderColor #888888
 }
 participant "Sensors" as S
 participant "Sensor node\n(Arduino)" as Node
-boundary "Ingest endpoint\n(Comm. B)" as In
-entity "ReadingService" as Svc
+queue "MQTT broker\n(Mosquitto, on the Pi)" as Broker
+boundary "MqttIngest\n(adapter)" as In
+entity "IngestService" as Svc
 entity "ReadingRepository" as Repo
 database DB
 
-S -> Node : analog/digital values (Comm. A)
-activate Node
-Node -> Node : package(roomId, timestamp, values)
-loop until acknowledged (bounded retries)
-  Node -> In : send(message)
-  activate In
-  In -> Svc : accept(message)
-  activate Svc
-  Svc -> Svc : validate(schema, ranges, timestamp)
-  alt message valid
-    Svc -> Repo : save(readings)
-    activate Repo
-    Repo -> DB : INSERT readings
-    DB --> Repo : ok
-    Repo --> Svc : saved
-    deactivate Repo
-    Svc --> In : accepted
-    In --> Node : ack
-  else message invalid
-    Svc --> In : rejected(reason)
-    In --> Node : nack(reason)
-    Svc -> Svc : log(reason)
+loop every 5 s
+  S -> Node : analog / digital values (Comm. A)
+  Node -> Broker : publish confortroom/<room>/sensors\n{roomId, seq, values}  (QoS 0)
+  Broker -> In : message
+  In -> In : parse, check seq, stamp receive time (UTC)
+  alt envelope valid
+    loop each quantity present
+      In -> Svc : accept(room, quantity, value, unit)
+      Svc -> Svc : check unit, room, range, timestamp
+      alt value valid
+        Svc -> Repo : add(reading)
+        Repo -> DB : INSERT ... ON CONFLICT DO NOTHING
+        DB --> Repo : committed
+        Repo --> Svc : ok
+        Svc -> Svc : close open sensor gap, if any
+        Svc --> In : accepted
+      else invalid value or storage failure
+        Svc --> In : rejected(reason), logged
+      end
+    end
+  else not JSON, wrong room, too large
+    In -> In : log and drop
   end
-  deactivate Svc
-  deactivate In
 end
-opt no acknowledgement after retries
-  Node -> Node : keep latest readings, retry next cycle
-end
-deactivate Node
+
+note over Node, In
+  No acknowledgement goes back to the node and it keeps no buffer.
+  Lost messages show as a jump in seq; a silent sensor becomes a gap.
+  A vanished node: the broker publishes "offline" (Last Will).
+end note
 @enduml

@@ -19,8 +19,8 @@ UNITS: dict[Quantity, str] = {
     Quantity.TEMPERATURE: "°C",
     Quantity.CO2: "ppm",
     Quantity.HUMIDITY: "%",
-    Quantity.SOUND: "dB",  # approximate, calibrated against a reference meter (decision with Misael)
-    Quantity.LIGHT: "lux",
+    Quantity.SOUND: "% (relative loudness)",  # 0 = start-up background, 100 = shouting at the microphone; not dB
+    Quantity.LIGHT: "raw (0-1023)",  # photoresistor ADC value, higher is brighter; not lux until calibrated
     Quantity.PRESSURE: "hPa",
     Quantity.AIR_QUALITY: "index (0-1023)",  # raw analog index, relative to the sensor; not CO2 and not ppm
 }
