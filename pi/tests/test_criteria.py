@@ -124,7 +124,7 @@ def test_the_api_lists_criteria_with_their_sources():
     body = client.get("/api/v1/criteria").json()
     temp = next(c for c in body if c["name"] == "temperature")
     assert set(temp) == {"name", "unit", "profile", "source", "basis"}
-    assert temp["profile"] == {"a": 18.0, "b": 19.0, "c": 21.0, "d": 23.0} and temp["source"]
+    assert temp["profile"] == {"a": 19.0, "b": 20.0, "c": 24.0, "d": 25.0} and temp["source"]
 
 
 def test_the_app_does_not_start_with_an_invalid_criteria_file(tmp_path):
