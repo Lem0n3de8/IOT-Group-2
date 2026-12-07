@@ -82,18 +82,18 @@ status topic gives connection and disconnection times directly for gap detection
 Running `mqtt_listen.py` on the Pi shows every message validated against the schema, split per quantity, with
 lost messages from `seq` and online/offline changes.
 
-### Open points for the Pi owner (decision #1)
+### Agreed with the Pi (answers to the earlier open points)
 
-Checked by feeding the example message through the current `IngestService`:
+| Topic | Agreed |
+|---|---|
+| `sound` | Relative loudness 0 to 100 %, unit `% (relative loudness)`; dB only if calibrated later |
+| `light` | Raw 0 to 1023, unit `raw (0-1023)`; lux only if calibrated later |
+| `airQuality` | Raw index 0 to 1023; skipped while warming up |
+| `co2` | Not available with this hardware |
+| Interval | The node sends every 5 s; the Pi's stale threshold is configurable |
+| Acknowledgement | None for now (QoS 0). Losses are logged from `seq`; an application ack is added only if losses turn out to matter |
 
-| Field | Current Pi rule | Result | Proposal |
-|---|---|---|---|
-| `sound` | dB(A), plausible range 20 to 140 | Every message rejected | Accept relative loudness 0 to 100 % as the unit (new range), or calibrate against a sound level meter and convert to approximate dB(A) on the node |
-| `airQuality` | Unit "index", range 0 to 1000 | Values above 1000 rejected | Range 0 to 1023 |
-| `light` | lux, range 0 to 120000 | Accepted, but the value is raw, not lux | Unit "raw" or "relative", or a rough lux calibration; affects a light criterion in #4 |
-| `co2` | Quantity exists | Never sent | Not available with this hardware (see Comm. A) |
-| Interval | 60 s expected per quantity | Node sends every 5 s | Either is fine; agree one value so stale detection matches |
-| Acknowledgement | Ack after the database commit (`docs/architecture.md`) | MQTT QoS 0 has no end-to-end ack | Optional application ack: the Pi publishes the last stored `seq` per room, the node keeps unacknowledged messages in a small buffer and resends (#22) |
+Details: [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1).
 
 ## Decisions
 

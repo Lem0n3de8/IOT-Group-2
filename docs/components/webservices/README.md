@@ -10,9 +10,9 @@ Serves the shared university calendar (Comm. D) and the room facilities (Comm. C
 
 - Comm. C: facilities per room (type, quantity, accessibility).
 - Comm. D: calendar events per room and period, time and room only, no personal names.
+- The Pi's own view of the same data is in [`pi/openapi.yaml`](../../../pi/openapi.yaml) (events, facilities). Recurring
+  events are delivered expanded, one entry per occurrence.
 - Payload contracts go in this folder once decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) is closed.
-
-Contract: the Pi's view of the same data is in `pi/openapi.yaml` (events, facilities); the payload contracts of Comm. C and D follow decision #2.
 
 ## Decisions
 

@@ -8,10 +8,9 @@ Interface for students and teachers: needs and preferences (Saaty scale, desired
 
 ## Interfaces and contracts
 
-- Calls the ranking, criteria and latest-readings routes of the Pi API ([`pi/openapi.yaml`](../../../pi/openapi.yaml)).
+- Calls the ranking, criteria and latest-readings routes of the Pi API; contract:
+  [`pi/openapi.yaml`](../../../pi/openapi.yaml) (review it as the client owner). The ranking route answers `501` until built.
 - Stories US1 to US9 in [requirements](../../requirements.md).
-
-Contract with the Pi: [`pi/openapi.yaml`](../../../pi/openapi.yaml) (review as client owner).
 
 ## Decisions
 

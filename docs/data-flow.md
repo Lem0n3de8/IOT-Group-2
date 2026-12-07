@@ -11,7 +11,7 @@ Who gives what to whom, who asks for it, in which format and what happens when i
    the web services. Consumers always ask: UIs and third parties request over REST; the Pi never calls a client.
 3. **Offline hand-offs go through the repository.** Daniel's criteria and model are versioned files, not a live
    service. The Pi never needs another component's code at runtime.
-4. **One format.** JSON, UTC ISO 8601 timestamps, units fixed in the OpenAPI `Quantity` schema.
+4. **One format.** JSON payloads, UTC ISO 8601 timestamps, units fixed in the OpenAPI `Quantity` schema.
 5. **Every flow states its failure behaviour** (section 3). Missing data is shown as missing, never invented.
 
 ## 2. Flows
@@ -21,7 +21,7 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 
 | # | From | To | Data | Initiator | Format and contract | Frequency |
 |---|---|---|---|---|---|---|
-| F1 | Sensor node | Pi | Readings, alerts | Node pushes, Pi acknowledges after commit | [`sensors/message-schema.json`](../sensors/message-schema.json) over MQTT (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | Every few seconds to minutes per sensor |
+| F1 | Sensor node | Pi | Readings (alerts reserved), online/offline status | Node publishes to the Pi's broker; no acknowledgement | [`sensors/message-schema.json`](../sensors/message-schema.json) over MQTT (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | One message per node every 5 s |
 | F2 | Facilities service | Pi | Facilities per room | Pi pulls | JSON payload (Comm. C), decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) | Hourly, or on demand |
 | F3 | Calendar service | Pi | Events per room and period, time and room only | Pi pulls | JSON payload (Comm. D), decision #2 | Every few minutes |
 | F4 | Pi | UI1 | Ranking, criteria, latest readings, facilities, events | UI1 requests | [`pi/openapi.yaml`](../pi/openapi.yaml) | On user action |
@@ -31,24 +31,25 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 | F8 | Daniel | Pi | Criteria and profile file, model artifact | Delivered by pull request into `ml/` | [`ml/criteria.json`](../ml/criteria.json) and [`ml/criteria.schema.json`](../ml/criteria.schema.json); model format agreed in [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) | Per release |
 | F9 | Grégoire | Pi | Roles, token rules | Rules written in the security document; Pi implements them | `docs/components/frontend-admin/security.md` | Once, then on change |
 
-Until real sensors exist, a **simulator** produces F1 messages with the same schema, and a mock produces F2 and
-F3; the Pi cannot tell the difference (decision D6).
+Without hardware, the Pi's **simulator** feeds the ingest service with the same values and units (it does not go
+through the broker; `mosquitto_pub` with `sensors/message-example.json` tests that path). F2 and F3 are served by a
+**built-in mock today**, also when the simulator is off, until the web services have an adapter (decision D6).
 
 ## 3. Failure behaviour
 
 | Flow | If it fails | Result visible to users |
 |---|---|---|
-| F1 | Node keeps the latest readings and retries; Pi does not acknowledge an invalid or unsaved message | Gap recorded; ranking flags the room as stale |
-| F2, F3 | Pi keeps the last good data and records its age; retries at the next interval | Ranking uses the old data and shows its age |
-| F4 to F6 | Pi returns a clear error code (400, 401, 404); no partial ranking | The UI shows the error and the reason |
-| F7 | Export is read-only and bounded in size | Nothing in production is affected |
-| F8 | The Pi loads the file at start-up and validates it against the schema; an invalid file is refused and the previous one stays | Ranking continues with the previous profiles |
+| F1 | Messages are lost (QoS 0, no node buffer). An invalid or unsaved value is dropped and logged | The sensor turns stale and a gap is recorded; the ranking must flag the room (not built yet) |
+| F2, F3 | The Pi keeps the last good data and retries at the next interval | `/health` shows `degraded` and the last successful sync. The age of the data is **not** yet shown in API answers |
+| F4 to F6 | The Pi returns `400`, `401` or `404` with `{code, message}`, and `501` for routes not built yet; never a partial ranking | The UI shows the error and the reason |
+| F7 | Export is read-only; history requests are bounded (24 h raw, 366 days bucketed) | Nothing in production is affected |
+| F8 | The Pi validates the file at start-up and on change; an invalid change is refused and the previous criteria stay. With no valid file the service does not start | Ranking continues with the previous profiles |
 
 ## 4. What each party gives and needs
 
 | Party | Gives | Needs |
 |---|---|---|
-| Misael (sensors) | F1 messages; the sensor list with units and interval | Message schema and acknowledgement rules from the Pi owner; a time source for timestamps |
+| Misael (sensors) | F1 messages; the sensor list with units and interval | The Pi's accepted ranges and room ids; the broker address |
 | Christopher (web services) | F2 and F3 data | Payload contracts agreed with the Pi owner; polling interval |
 | Daniel (criteria and model) | F8 files with sources | F7 dataset or the simulator's output; the profile schema and the scoring interface |
 | Charis (UI1) | Nothing to the Pi | F4 routes with examples; the criteria list with sources for the profile editor |

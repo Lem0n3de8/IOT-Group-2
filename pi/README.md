@@ -52,6 +52,14 @@ bandit -q -r app                         # common security mistakes
 pip-audit .                              # known vulnerabilities in dependencies
 ```
 
+## Things that surprise
+
+- Run **one worker** only (no `--workers 2`): the MQTT subscriber and the periodic jobs run inside the service.
+- Rooms, facilities and calendar events come from a **built-in mock even without `PI_SIMULATOR=1`**, until the web
+  services have an adapter. `PI_SIMULATOR` only controls the fake sensor values.
+- A sensor message for a room the Pi does not know is rejected.
+- Only one service may use the broker at a time: both would connect as `roomrank-pi` and disconnect each other.
+
 ## Layout and rules
 
 ```

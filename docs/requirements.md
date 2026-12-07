@@ -10,12 +10,12 @@ context below are realistic but fictional, as the course allows.
 
 Finding a suitable room in a university building is guesswork. The timetable says which rooms are free, but not
 whether a free room is stuffy, too warm, noisy, or has the projector and seats a group needs. Students and teachers
-walk from door to door, or settle for a room that makes them tired and unfocused. Poor indoor air (high CO2) is
-measurably linked to lower concentration, and the building has the sensors to know it.
+walk from door to door, or settle for a room that makes them tired and unfocused. Poor indoor air is
+measurably linked to lower concentration, and sensors can tell which rooms have it.
 
 ### Solution
 
-RoomRank measures each room (temperature, CO2, humidity, sound), knows its facilities and its calendar, and ranks
+RoomRank measures each room (temperature, humidity, sound, light, an air-quality index), knows its facilities and its calendar, and ranks
 the rooms for **this** person: a user states needs ("a projector, at least 10 chairs, any 1 h slot in the next two
 days") and preferences ("not too warm, around 19 °C; air quality matters more than noise"), and gets an ordered list
 with a score for each room and the reasons behind it.
@@ -28,6 +28,14 @@ with a score for each room and the reasons behind it.
 - Users are not logged in to read rankings (public API first); administrators log in.
 - Default comfort profiles come from European or national standards; users can adjust them.
 - The system advises, it does not book rooms.
+
+### Deviation from the brief: no CO2 sensor
+
+The brief names CO2 level among the room characteristics. The available hardware has **no CO2 sensor**: the
+air-quality sensor gives a relative index (0 to 1023) that reacts to gases but does not measure CO2. The system
+therefore reports the index as what it is, never as ppm. The data model and API keep a `co2` quantity, so a real CO2
+sensor can be added without a design change. Sound is a relative loudness and light a raw sensor value, not dB or
+lux, for the same reason ([architecture.md](architecture.md), D18).
 
 ## 2. Stakeholders
 
@@ -69,7 +77,7 @@ Priority uses MoSCoW. Stage is the milestone the story targets ([workflow.md](wo
 | US4 | As a user, I want to say which criteria matter more to me (for example air quality 5 times more than noise), so that the ranking fits my priorities | Must | Release I |
 | US5 | As a user, I want to adjust my desired temperature (for example around 19 °C), so that rooms I find too warm rank lower | Must | Release I |
 | US6 | As a user, I want to see the score of each room and how each criterion contributed, so that I trust the ranking and can learn why a room was chosen | Should | Release I |
-| US7 | As a user, I want to see the current temperature, CO2, humidity and sound of a room, so that I can judge it myself | Should | MVP |
+| US7 | As a user, I want to see the current temperature, humidity, sound, light and air quality of a room, so that I can judge it myself | Should | MVP |
 | US8 | As a user, I want presets such as "quiet study" or "lecture", so that I do not set every weight myself | Could | Final |
 | US9 | As a user with a mobility need, I want to filter for accessible rooms, so that I do not waste a trip | Could | Final |
 
@@ -77,7 +85,7 @@ Priority uses MoSCoW. Stage is the milestone the story targets ([workflow.md](wo
 
 | ID | Story | Priority | Stage |
 |---|---|---|---|
-| US10 | As an administrator, I want plots of temperature, CO2, sound and humidity over time, so that I can check the system works and rooms stay healthy | Must | Release I |
+| US10 | As an administrator, I want plots of temperature, humidity, sound and air quality over time, so that I can check the system works and rooms stay healthy | Must | Release I |
 | US11 | As an administrator, I want to see the periods when a sensor was disconnected, so that I can repair it and know which data is missing | Must | Release I |
 | US12 | As an administrator, I want to see the facilities of a room and the calendar events of a period, so that I can verify the input data the ranking uses | Must | MVP |
 | US13 | As an administrator, I want to log in, so that only authorised people see the monitoring dashboard | Must | Final |
@@ -95,7 +103,7 @@ Priority uses MoSCoW. Stage is the milestone the story targets ([workflow.md](wo
 
 | ID | Story | Priority | Stage |
 |---|---|---|---|
-| US18 | As facility management, I want a history of CO2 and temperature per room, so that I can see rooms with chronic ventilation problems | Should | Final |
+| US18 | As facility management, I want a history of air quality and temperature per room, so that I can see rooms with chronic ventilation problems | Should | Final |
 
 ### Story map
 
@@ -147,14 +155,14 @@ Out of scope for now: room booking, end-user accounts, a native mobile app.
 |---|---|---|---|
 | NFR1 | Performance | REST API 2 answers a ranking request in under 2 s for 10 rooms on the Raspberry Pi 4 | Timed API test on the Pi |
 | NFR2 | Reliability | The Pi keeps collecting after a sensor, web service or network outage and resumes without manual restart | Unplug a sensor for 5 min, check recovery and the recorded gap |
-| NFR3 | Reliability | Sensor data is never silently lost: writes are confirmed, gaps are recorded | Integration test with a failing database |
+| NFR3 | Reliability | Sensor data is never silently lost: a reading counts only once committed, and missing data is detected (message counter, sensor gaps) and shown. Delivery itself is not guaranteed (MQTT QoS 0) | Integration test with a failing database; unplug test |
 | NFR4 | Security | Admin pages and (when enabled) both APIs reject calls without a valid token with 401; no secret is committed to git | API test; secret scan |
 | NFR5 | Privacy | Calendar events are exposed with time and room only, no personal names | Contract test on the API response |
 | NFR6 | Usability | A first-time user obtains a ranking in at most 3 interactions with default settings | Usability test with 3 people outside the team |
 | NFR7 | Usability | UI1 is usable on a phone screen and is keyboard accessible | Manual check at 360 px width |
 | NFR8 | Maintainability | Each component (sensors, Pi, web services, frontends) is replaceable behind a documented interface; the interfaces are documented before they are implemented | Review of contract documents |
 | NFR9 | Portability | The Pi software runs on Raspberry Pi OS Lite (4 GB RAM) and also on a developer laptop without hardware (simulator) | Run on both |
-| NFR10 | Interoperability | All inputs and outputs are JSON; timestamps are ISO 8601 in UTC | Schema validation |
+| NFR10 | Interoperability | All data payloads are JSON; timestamps are ISO 8601 in UTC | Schema validation |
 | NFR11 | Resource limits | Whole system on the Pi uses under 2 GB RAM and limits writes to the microSD card | Measure on the Pi |
 | NFR12 | Explainability | Criteria and thresholds cite their regulatory source in the documentation | Review of the criteria document |
 | NFR13 | Storage | Database growth is bounded: a documented retention rule keeps raw readings for a limited time and older data aggregated, sized for the Pi's microSD card | Storage estimate in the database document; check after a week of simulated data |
@@ -165,7 +173,10 @@ Out of scope for now: room booking, end-user accounts, a native mobile app.
 
 - BR1. A room is ranked only if it meets every required facility, is free in the time window and has fresh sensor data or a flagged stale value.
 - BR2. A user profile changes only that user's request; it never changes the default profile.
-- BR3. The default profile is read-only except for the team through the criteria document.
+- BR3. The default profile is read-only except for the team through the criteria file.
+- BR4. An event that ends exactly when a slot starts, or starts exactly when it ends, does not make the room busy.
+- BR5. A quantity that a node does not deliver (failed read, air-quality sensor still warming up in the first two
+  minutes) is missing data, not a value of zero.
 
 ## 6. Use cases
 
@@ -206,7 +217,7 @@ Actors: **End user** (student or teacher), **Administrator**, **Third-party deve
 | Actor | Administrator |
 | Goal | Check that all sensors work and see the history of the measurements |
 | Preconditions | Administrator is logged in |
-| Main flow | 1. Administrator opens UI2 and selects a room and a period.<br>2. System plots temperature, CO2, humidity and sound over the period.<br>3. System marks the periods when the sensor was disconnected.<br>4. Administrator reads which sensors are currently stale |
+| Main flow | 1. Administrator opens UI2 and selects a room and a period.<br>2. System plots temperature, humidity, sound and air quality over the period.<br>3. System marks the periods when the sensor was disconnected.<br>4. Administrator reads which sensors are currently stale |
 | Alternative flows | 2a. No data in the period: system shows an empty plot and the gap.<br>3a. Sensor disconnected now: system highlights it on the overview |
 | Postcondition | None (read-only) |
 | Requirements | FR1, FR3, FR16 |
@@ -217,16 +228,16 @@ Actors: **End user** (student or teacher), **Administrator**, **Third-party deve
 |---|---|
 | Actor | Sensor node (Arduino) |
 | Goal | Deliver the latest readings of a room to the Raspberry Pi |
-| Preconditions | Node is powered and connected |
-| Main flow | 1. Node reads its sensors.<br>2. Node sends one message with room id, timestamp and values.<br>3. Pi validates and stores the message.<br>4. Pi acknowledges |
-| Alternative flows | 2a. Pi unreachable: node retries and keeps the latest readings.<br>3a. Invalid message: Pi rejects it and logs the reason |
-| Postcondition | The readings are stored with their timestamp |
+| Preconditions | Node is powered and connected to the broker; the Pi knows the room |
+| Main flow | 1. Node reads its sensors.<br>2. Node publishes one message with room id, message counter and values (no timestamp: it has no clock).<br>3. Pi stamps the receive time, validates each value and stores it.<br>4. Pi closes an open sensor gap for the quantities that arrived |
+| Alternative flows | 2a. Node or network fails: the broker publishes `offline`, the Pi records a gap when the sensor becomes stale; messages in between are lost.<br>2b. Pi or broker down: messages are lost and show as a gap; the node does not buffer.<br>3a. Invalid message or value, or unknown room: rejected and logged.<br>3b. Storage fails: the value is not counted as stored and the failure is logged |
+| Postcondition | The accepted readings are stored with their receive time |
 | Requirements | FR1, NFR2, NFR3 |
 
 ## 7. Behaviour: sequence diagrams
 
-Participants follow the boundary, control, entity pattern of the course. They are protocol-neutral: the transport of
-Comm. B to D is an open decision.
+Participants follow the boundary, control, entity pattern of the course. Comm. B is MQTT; the transport of Comm. C
+and D is still open, so UC9 is protocol-neutral.
 
 ![Rank rooms](assets/03-seq-rank-rooms.png)
 *UC1 Rank rooms. Source: [03-seq-rank-rooms.puml](diagrams/03-seq-rank-rooms.puml).*
@@ -243,10 +254,9 @@ Comm. B to D is an open decision.
 ![Sensor status lifecycle](assets/09-state-sensor-status.png)
 *Sensor status lifecycle (FR3, FR18, FR21). Source: [09-state-sensor-status.puml](diagrams/09-state-sensor-status.puml).*
 
-## 8. Traceability
+## 8. Traceability and status
 
-Each story is implemented by a component (owner) and tracked by a milestone. Backlog issues reference story and
-requirement IDs.
+Owners and stories per component:
 
 | Component | Owner | Stories |
 |---|---|---|
@@ -257,7 +267,23 @@ requirement IDs.
 | `frontend/user/` | Charis | US1 to US9, US15, US16 |
 | `frontend/admin/` | Grégoire | US10 to US14, US17 |
 
-## 9. Open points
+Implementation status of the requirements on **2026-12-08**. "Done" means implemented and covered by automated tests,
+not yet verified on the Raspberry Pi with the real sensor node.
 
-Tracked as `Decision:` issues, not here: protocol per Comm. link, database choice, criteria and their sources, MCDM
-method (AHP or TOPSIS), boundary between the Pi logic and the decision tree, authentication scheme.
+| Requirement | Status | What is missing |
+|---|---|---|
+| FR1 collect and store | Done | End-to-end run with the real node and Pi |
+| FR2 facilities and calendar | Partial | Only a built-in mock source; no adapter for the real services |
+| FR3 gaps, FR18 stale flag | Done in API 1 | The ranking, which must also flag stale rooms |
+| FR4, FR5 profiles | Partial | Compliance function and criteria file exist; thresholds are not yet verified; user override needs the ranking |
+| FR6 Saaty weights | Partial | Computation done; not reachable through the API |
+| FR7 to FR10, FR12 ranking | Not started | Filters, free-slot search, ranking endpoint |
+| FR11 API 1, FR13 Swagger | Done | |
+| FR14 to FR16 user interfaces | Not started | |
+| FR17 authentication | Not started | One allow-all hook; history routes are open |
+| FR19, FR20 presets, accessibility filter | Not started | |
+| FR21 interval configuration | Partial | One interval for all sensor types |
+| NFR1, NFR11 performance and memory | Not measured on the Pi | |
+| NFR13 bounded storage | Not started | No retention rule yet ([#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65)) |
+| NFR14 time zones | Partial | UTC storage done; local display belongs to the UIs |
+| NFR15 operability | Partial | Logs and `/health` done; runbook missing |

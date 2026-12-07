@@ -197,8 +197,8 @@ paths:
         Filters rooms by facilities, seats and calendar, scores the remaining rooms and returns them best first.
         Every parameter is optional; with none, the default profiles and equal weights apply.
 
-        `compare` encodes the Saaty pairwise matrix, one comparison per entry: `temperature:co2:3` means
-        temperature is 3 times as important as CO2 (the reciprocal is implied). Values are 1/9 to 9, written as a
+        `compare` encodes the Saaty pairwise matrix, one comparison per entry: `temperature:airQuality:3` means
+        temperature is 3 times as important as air quality (the reciprocal is implied). Values are 1/9 to 9, written as a
         number (`3`) or a fraction (`1/5`).
 
         `profile` replaces the desired profile of one criterion for this request only:
@@ -336,10 +336,11 @@ components:
       type: string
       enum: [temperature, co2, humidity, sound, light, pressure, airQuality]
       description: |
-        Units: temperature in °C, humidity in % relative, sound in dB (approximate: calibrated against a reference
-        meter, averaged over about a minute), light in lux (converted and calibrated on the node, approximate),
-        pressure in hPa, airQuality as the sensor's raw index 0-1023 (relative to the sensor; not CO2, never ppm).
-        `co2` in ppm exists only if a real CO2 sensor is added; the current hardware has none.
+        Units, as the hardware delivers them: temperature in °C, humidity in %, sound as `% (relative loudness)`
+        (0 = background at node start-up, 100 = shouting at the microphone; not dB), light as `raw (0-1023)`
+        (photoresistor, higher is brighter; not lux), pressure in hPa, airQuality as `index (0-1023)` (higher is
+        worse; relative to the sensor; not CO2, never ppm). `co2` in ppm exists only if a CO2 sensor is added;
+        the current hardware has none.
     Error:
       type: object
       required: [code, message]

@@ -20,9 +20,9 @@ scores and ranks rooms, and serves both REST APIs. Hardware and limits: [hardwar
 
 | With | Interface | Contract |
 |---|---|---|
-| Misael (sensors) | Comm. B | Message schema, after decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) |
+| Misael (sensors) | Comm. B (MQTT) | [`sensors/message-schema.json`](../../../sensors/message-schema.json) |
 | Christopher (web services) | Comm. C and D | Payloads, after decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) |
-| Daniel (criteria and model) | Criteria and profile file, scoring interface | After decisions [#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4) and [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) |
+| Daniel (criteria and model) | Criteria and profile file | [`ml/criteria.schema.json`](../../../ml/criteria.schema.json); model hand-off after [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) |
 | Charis and Grégoire (UIs) | Comm. E | [`pi/openapi.yaml`](../../../pi/openapi.yaml) (draft) |
 
 ## Code and design

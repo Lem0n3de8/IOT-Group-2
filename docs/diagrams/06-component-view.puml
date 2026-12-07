@@ -4,7 +4,7 @@ skinparam componentStyle rectangle
 left to right direction
 
 package "Room (x3)" {
-  [Sensors\n(temperature, CO2,\nsound, humidity)] as Sensors
+  [Sensors\n(temperature, humidity,\nsound, light, air quality,\npressure)] as Sensors
   [Sensor node\n(Arduino)] as Node
 }
 
