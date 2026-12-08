@@ -5,12 +5,12 @@
       "name": "temperature",
       "unit": "°C",
       "profile": {
-        "a": 18,
-        "b": 19,
-        "c": 21,
-        "d": 23
+        "a": 19,
+        "b": 20,
+        "c": 24,
+        "d": 25
       },
-      "source": "Trapezoid from figure 2 of the course brief. PLACEHOLDER: replace with the sourced comfort range (issue #4).",
+      "source": "EN 16798-1:2019, Annex B.2.4 (indoor temperatures for energy calculations), heating season, sedentary: category II 20-24 (b, c), category III 19-25 (a, d). To verify against the standard.",
       "basis": "placeholder"
     },
     {
@@ -18,11 +18,11 @@
       "unit": "%",
       "profile": {
         "a": 20,
-        "b": 30,
+        "b": 25,
         "c": 60,
         "d": 70
       },
-      "source": "PLACEHOLDER: typical indoor range, not yet sourced (issue #4).",
+      "source": "EN 16798-1:2019, Annex B.3.3; values read from draft TR 16798-2, Table B2.10: category II 25-60 (b, c), category III 20-70 (a, d). To verify against the standard.",
       "basis": "placeholder"
     },
     {
@@ -32,7 +32,7 @@
         "c": 15,
         "d": 40
       },
-      "source": "PLACEHOLDER: relative loudness (0 = background at start-up, 100 = shouting at the microphone), not dB; not sourced (issue #4). Becomes dB if the sensor is calibrated.",
+      "source": "PLACEHOLDER: relative loudness (0 = background at start-up, 100 = shouting at the microphone), not dB; not sourced (issue #4). Becomes dB if the sensor is calibrated; the sourced dB values are in docs/components/ml/criteria.md.",
       "basis": "placeholder"
     },
     {
@@ -44,7 +44,7 @@
         "c": 900,
         "d": 1000
       },
-      "source": "PLACEHOLDER: raw photoresistor value, not lux (issue #4). Becomes lux with a calibration curve; lighting levels then from EN 12464-1.",
+      "source": "PLACEHOLDER: raw photoresistor value, not lux (issue #4). Becomes lux with a calibration curve; lighting levels then from EN 12464-1, see docs/components/ml/criteria.md.",
       "basis": "placeholder"
     },
     {
