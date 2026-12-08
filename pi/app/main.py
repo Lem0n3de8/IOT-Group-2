@@ -44,13 +44,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     else:
         logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
         readings, rooms, gap_repo = MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()
-    sync = SyncService(rooms, SimulatedFacilities(), SimulatedCalendar())
+    # One day more than the ranking may ask for, so the far end is already known between two syncs.
+    sync = SyncService(rooms, SimulatedFacilities(), SimulatedCalendar(), window_days=settings.calendar_days + 1)
     gaps = GapService(readings, gap_repo, settings)
     ingest = IngestService(readings, rooms, settings, gaps=gaps)
     criteria = CriteriaService(CriteriaFile(settings.criteria_file))  # fails fast on an invalid delivery
-    container = Container(
-        CatalogService(rooms), MonitoringService(readings, settings), RankingService(), ingest, sync, gaps, criteria
-    )
+    monitoring = MonitoringService(readings, settings)
+    ranking = RankingService(rooms, monitoring, criteria, calendar_days=settings.calendar_days)
+    container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria)
 
     if settings.simulator:  # demo data without hardware (decision D6)
         sync.sync()

@@ -39,9 +39,9 @@ through the broker; `mosquitto_pub` with `sensors/message-example.json` tests th
 
 | Flow | If it fails | Result visible to users |
 |---|---|---|
-| F1 | Messages are lost (QoS 0, no node buffer). An invalid or unsaved value is dropped and logged | The sensor turns stale and a gap is recorded; the ranking must flag the room (not built yet) |
+| F1 | Messages are lost (QoS 0, no node buffer). An invalid or unsaved value is dropped and logged | The sensor turns stale and a gap is recorded; the ranking flags the room |
 | F2, F3 | The Pi keeps the last good data and retries at the next interval | `/health` shows `degraded` and the last successful sync. The age of the data is **not** yet shown in API answers |
-| F4 to F6 | The Pi returns `400`, `401` or `404` with `{code, message}`, and `501` for routes not built yet; never a partial ranking | The UI shows the error and the reason |
+| F4 to F6 | The Pi returns `400`, `401` or `404` with `{code, message}`, and `501` for the login, which is not built yet; never a partial ranking | The UI shows the error and the reason |
 | F7 | Export is read-only; history requests are bounded (24 h raw, 366 days bucketed) | Nothing in production is affected |
 | F8 | The Pi validates the file at start-up and on change; an invalid change is refused and the previous criteria stay. With no valid file the service does not start | Ranking continues with the previous profiles |
 

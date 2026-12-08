@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: RoomRank API
-  version: 0.2.0-draft
+  version: 0.3.0-draft
   description: |
     Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
     against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
@@ -52,7 +52,7 @@ paths:
                   lastSyncAt: { type: string, format: date-time, nullable: true }
                   mqtt:
                     type: string
-                    enum: [connected, disconnected]
+                    enum: [connected, disconnected, null]
                     nullable: true
                     description: State of the sensor broker connection; null when MQTT is not configured.
   /api/v1/rooms:
@@ -194,8 +194,8 @@ paths:
       tags: [API 2 - Ranking]
       summary: Rank the free rooms for a user
       description: |
-        Filters rooms by facilities, seats and calendar, scores the remaining rooms and returns them best first.
-        Every parameter is optional; with none, the default profiles and equal weights apply.
+        Filters rooms by facilities, seats, accessibility and calendar, scores the remaining rooms and returns them
+        best first. Every parameter is optional; with none, the default profiles and equal weights apply.
 
         `compare` encodes the Saaty pairwise matrix, one comparison per entry: `temperature:airQuality:3` means
         temperature is 3 times as important as air quality (the reciprocal is implied). Values are 1/9 to 9, written as a
@@ -204,6 +204,19 @@ paths:
         `profile` replaces the desired profile of one criterion for this request only:
         `temperature:18,19,21,23` is the trapezoid (a, b, c, d). A one-sided ramp uses an empty value, for example
         `temperature:20,23,,`.
+
+        **How rooms are scored.** Each criterion of `/api/v1/criteria` is compared with its profile using the room's
+        current reading, for every requested slot. A stale reading counts as not compliant. A criterion without any
+        reading is left out, listed in `missing`, and the remaining weights are rescaled. Rooms with data for less
+        than half of the total weight are listed after all others. Equal scores share a rank (1, 1, 3) and are
+        ordered by room id. Comparisons that are not given count as 1, so a few strong ones can already raise
+        `consistencyRatio` above 0.1.
+
+        **Time window.** `from` in the past is moved to now (a delay of up to one minute is tolerated). `400` if the
+        window is past, reversed, shorter than the slot, or ends more than 14 days ahead.
+
+        **`400` also for** an unknown criterion, a criterion compared with itself, comparisons that contradict each
+        other, values outside 1/9 to 9, or a profile that is not ordered a <= b <= c <= d.
       operationId: getRanking
       parameters:
         - name: facility
@@ -217,11 +230,11 @@ paths:
           schema: { type: integer, minimum: 1 }
         - name: from
           in: query
-          description: Start of the time window. Defaults to now.
+          description: Start of the time window. Defaults to now. In a URL, write the `+` of an offset as `%2B`, or use `Z`.
           schema: { type: string, format: date-time }
         - name: to
           in: query
-          description: End of the time window. Defaults to 48 hours after `from`.
+          description: End of the time window. Defaults to 48 hours after `from`, at most 14 days from now.
           schema: { type: string, format: date-time }
         - name: slotMinutes
           in: query
@@ -444,17 +457,21 @@ components:
         d: { type: number, nullable: true }
     Contribution:
       type: object
-      required: [criterion, value, compliance, weight]
+      required: [criterion, value, unit, compliance, weight, stale]
       properties:
         criterion: { $ref: '#/components/schemas/Quantity' }
         value: { type: number, description: Reading used. }
         unit: { type: string }
         compliance: { type: number, minimum: 0, maximum: 1 }
-        weight: { type: number, minimum: 0, maximum: 1 }
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Share among the criteria this room has data for; `compliance * weight` sums to the score.
         stale: { type: boolean }
     RoomScore:
       type: object
-      required: [rank, room, score, contributions]
+      required: [rank, room, score, stale, freeSlot, contributions, missing]
       properties:
         rank: { type: integer, minimum: 1 }
         room: { $ref: '#/components/schemas/Room' }
@@ -471,18 +488,21 @@ components:
         contributions:
           type: array
           items: { $ref: '#/components/schemas/Contribution' }
+        missing:
+          type: array
+          description: Criteria without any reading in this room, not part of the score.
+          items: { $ref: '#/components/schemas/Quantity' }
     Ranking:
       type: object
-      required: [generatedAt, rooms]
+      required: [generatedAt, weights, consistencyRatio, rooms, emptyReason]
       properties:
         generatedAt: { type: string, format: date-time }
         weights:
           type: object
-          description: Weights per criterion derived from the Saaty matrix.
+          description: Weights per criterion derived from the Saaty matrix, before any rescaling for missing data.
           additionalProperties: { type: number }
         consistencyRatio:
           type: number
-          nullable: true
           description: Saaty consistency ratio of the matrix; above 0.1 the comparisons are inconsistent.
         rooms:
           type: array
@@ -490,4 +510,7 @@ components:
         emptyReason:
           type: string
           nullable: true
-          description: When `rooms` is empty, the filter that removed the most rooms (facility, seats, calendar).
+          enum: [facility, seats, accessible, calendar, no_rooms, null]
+          description: |
+            Null unless `rooms` is empty: then the filter that removed the most rooms, or `no_rooms` when no room is
+            known yet.

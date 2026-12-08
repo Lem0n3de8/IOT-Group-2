@@ -2,7 +2,10 @@
 
 from pathlib import Path
 
+import pytest
 import yaml
+from fastapi.testclient import TestClient
+from openapi_schema_validator import OAS30Validator
 
 from app.config import Settings
 from app.main import create_app
@@ -48,3 +51,22 @@ def test_the_contract_is_valid_openapi():
     from openapi_spec_validator import validate
 
     validate(CONTRACT)
+
+
+@pytest.mark.parametrize(
+    ("url", "schema"),
+    [
+        ("/api/v1/ranking", "Ranking"),
+        ("/api/v1/ranking?facility=telescope", "Ranking"),
+        ("/health", None),
+    ],
+)
+def test_real_answers_match_the_documented_schema(url, schema):
+    client = TestClient(create_app(Settings(simulator=True)))
+    body = client.get(url).json()
+    documented = (
+        {"$ref": f"#/components/schemas/{schema}"}
+        if schema
+        else CONTRACT["paths"]["/health"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    )
+    OAS30Validator({**documented, "components": CONTRACT["components"]}).validate(body)
