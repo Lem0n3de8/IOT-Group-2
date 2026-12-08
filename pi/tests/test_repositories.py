@@ -190,3 +190,12 @@ def test_gaps_overlapping_a_window_include_open_ones(gap_repos):
     inside = gaps.gaps("room-a", T0 + timedelta(minutes=30), T0 + timedelta(hours=4))
     assert [(g.start, g.end) for g in inside] == [(T0, T0 + timedelta(hours=1)), (T0 + timedelta(hours=3), None)]
     assert gaps.gaps("room-a", T0 + timedelta(hours=1), T0 + timedelta(hours=2)) == []
+
+
+def test_an_event_that_ended_before_the_synced_window_is_not_duplicated(repos):
+    _, rooms = repos
+    lecture = CalendarEvent("room-a", T0, T0 + timedelta(hours=2))
+    window_start = T0 + timedelta(hours=5)  # a source may still return today's finished events
+    for _ in range(3):
+        rooms.replace_events([lecture], window_start, window_start + timedelta(days=1))
+    assert rooms.events("room-a", T0, T0 + timedelta(days=1)) == [lecture]

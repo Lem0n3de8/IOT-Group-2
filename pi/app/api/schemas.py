@@ -7,11 +7,15 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.domain.criteria import Criterion
 from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Reading, Room
+from app.services.ranking_service import Ranking, RoomScore
 
 
 def _as_utc(value: datetime) -> datetime:
     """The API speaks UTC (NFR14). A timestamp without offset is read as UTC, one with an offset is converted."""
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    try:
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    except OverflowError as exc:  # year 1 or 9999 with an offset: a bad request, not a crash
+        raise ValueError("timestamp out of range") from exc
 
 
 UtcDatetime = Annotated[datetime, AfterValidator(_as_utc)]
@@ -111,4 +115,58 @@ class CriterionOut(BaseModel):
             profile=ProfileOut(a=c.profile.a, b=c.profile.b, c=c.profile.c, d=c.profile.d),
             source=c.source,
             basis=c.basis,
+        )
+
+
+class ContributionOut(BaseModel):
+    criterion: Quantity
+    value: float
+    unit: str
+    compliance: float
+    weight: float
+    stale: bool
+
+
+class SlotOut(BaseModel):
+    start: datetime
+    end: datetime
+
+
+class RoomScoreOut(BaseModel):
+    rank: int
+    room: RoomOut
+    score: float
+    stale: bool
+    freeSlot: SlotOut
+    contributions: list[ContributionOut]
+    missing: list[Quantity]
+
+    @staticmethod
+    def of(s: RoomScore) -> RoomScoreOut:
+        return RoomScoreOut(
+            rank=s.rank,
+            room=RoomOut.of(s.room),
+            score=s.score,
+            stale=s.stale,
+            freeSlot=SlotOut(start=s.free_slot[0], end=s.free_slot[1]),
+            contributions=[ContributionOut(**vars(c)) for c in s.contributions],
+            missing=list(s.missing),
+        )
+
+
+class RankingOut(BaseModel):
+    generatedAt: datetime
+    weights: dict[str, float]
+    consistencyRatio: float
+    rooms: list[RoomScoreOut]
+    emptyReason: str | None
+
+    @staticmethod
+    def of(r: Ranking) -> RankingOut:
+        return RankingOut(
+            generatedAt=r.generated_at,
+            weights=r.weights,
+            consistencyRatio=r.consistency_ratio,
+            rooms=[RoomScoreOut.of(s) for s in r.rooms],
+            emptyReason=r.empty_reason,
         )

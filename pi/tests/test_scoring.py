@@ -68,3 +68,20 @@ def test_contributions_sum_to_score():
     score, parts = aggregate({"t": 1.0, "c": 0.5}, {"t": 0.75, "c": 0.25})
     assert score == pytest.approx(0.875)
     assert sum(p.contribution for p in parts) == pytest.approx(score)
+
+
+def test_a_criterion_cannot_be_compared_with_itself():
+    with pytest.raises(ValueError, match="itself"):
+        matrix_from_pairs(["a", "b"], [("a", "a", 5)])
+
+
+def test_contradicting_comparisons_are_refused_but_a_repeated_one_is_not():
+    with pytest.raises(ValueError, match="contradict"):
+        matrix_from_pairs(["a", "b"], [("a", "b", 3), ("b", "a", 3)])
+    assert matrix_from_pairs(["a", "b"], [("a", "b", 3), ("b", "a", 1 / 3)])[0][1] == pytest.approx(3)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 0, -2])
+def test_comparison_values_that_are_not_on_the_saaty_scale_are_refused(value):
+    with pytest.raises(ValueError):
+        matrix_from_pairs(["a", "b"], [("a", "b", value)])

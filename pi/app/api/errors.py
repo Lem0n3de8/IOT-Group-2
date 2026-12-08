@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.services.catalog_service import RoomNotFound
+from app.services.ranking_service import RankingError
 
 
 class ApiError(Exception):
@@ -39,3 +40,7 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(RoomNotFound)
     async def _room(_: Request, exc: RoomNotFound) -> JSONResponse:
         return JSONResponse({"code": "room_not_found", "message": f"unknown room {exc}"}, status_code=404)
+
+    @app.exception_handler(RankingError)
+    async def _ranking(_: Request, exc: RankingError) -> JSONResponse:
+        return JSONResponse({"code": "invalid_parameter", "message": str(exc)}, status_code=400)
