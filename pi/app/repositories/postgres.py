@@ -63,20 +63,24 @@ class PostgresReadingRepository:
             )
 
     def latest(self, room_id: str) -> dict[Quantity, Reading]:
+        # One index lookup per sensor (primary key sensor_id, ts), never a sort of the room's history: ingest calls
+        # this for every reading, and the history grows by about 100,000 rows per room and day.
         with self._db.connect() as conn:
             rows = conn.execute(
-                """SELECT DISTINCT ON (s.quantity) s.quantity, r.ts, r.value
-                   FROM reading r JOIN sensor s ON s.id = r.sensor_id
-                   WHERE s.room_id = %s ORDER BY s.quantity, r.ts DESC""",
+                """SELECT s.quantity, r.ts, r.value FROM sensor s
+                   CROSS JOIN LATERAL (SELECT ts, value FROM reading WHERE sensor_id = s.id
+                                       ORDER BY ts DESC LIMIT 1) r
+                   WHERE s.room_id = %s""",
                 (room_id,),
             ).fetchall()
         return {Quantity(q): Reading(room_id, Quantity(q), _utc(ts), value) for q, ts, value in rows}
 
     def last_seen(self) -> list[SensorSeen]:
-        with self._db.connect() as conn:
+        with self._db.connect() as conn:  # same rule as latest(): an index lookup per sensor
             rows = conn.execute(
-                """SELECT s.room_id, s.quantity, max(r.ts) FROM sensor s JOIN reading r ON r.sensor_id = s.id
-                   GROUP BY s.room_id, s.quantity ORDER BY s.room_id, s.quantity"""
+                """SELECT s.room_id, s.quantity, r.ts FROM sensor s
+                   CROSS JOIN LATERAL (SELECT ts FROM reading WHERE sensor_id = s.id ORDER BY ts DESC LIMIT 1) r
+                   ORDER BY s.room_id, s.quantity"""
             ).fetchall()
         return [SensorSeen(room, Quantity(q), _utc(ts)) for room, q, ts in rows]
 

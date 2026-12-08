@@ -3,7 +3,7 @@
 Course: Introduction to IoT (BPINFOR-124), uni.lu, 2026-2027.
 
 A decision support system that ranks the rooms of a building for students and teachers, from live sensor data
-(temperature, CO2, sound, humidity), room facilities, the university calendar and the user's own preferences.
+(temperature, humidity, sound, light, air-quality index, pressure), room facilities, the university calendar and the user's own preferences.
 
 Members: Charis Dimopoulou, Christopher William Stazicker, Misael Ramos, Daniel Batista Nascimento, Erikas Kadiša, Grégoire Bosio
 
@@ -17,11 +17,18 @@ Members: Charis Dimopoulou, Christopher William Stazicker, Misael Ramos, Daniel 
 
 Details: [docs/deliverables.md](docs/deliverables.md).
 
+## Try it without any hardware
+
+```bash
+cd pi && python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
+PI_SIMULATOR=1 uvicorn app.main:create_app --factory      # then open http://localhost:8000/docs
+```
+
 ## Repository layout
 
 ```
 pi/                Raspberry Pi: database, scoring logic, REST API       (Erikas)
-sensors/           Arduino firmware, sensor simulator                     (Misael)
+sensors/           Arduino firmware, message schema, serial bridge         (Misael)
 webservices/       Calendar and room-facility services                    (Christopher)
 ml/                Criteria research, decision tree / ML                  (Daniel)
 frontend/user/     UI1, end-user app                                      (Charis)
@@ -42,7 +49,7 @@ Each component folder has a `README.md` with its owner, purpose and interfaces.
 
 ## Project board
 
-[GitHub Project](https://github.com/users/erikonis/projects/3). Workflow: [docs/workflow.md](docs/workflow.md).
+[GitHub Project](https://github.com/users/Lem0n3de8/projects/12). Workflow: [docs/workflow.md](docs/workflow.md).
 
 ## Responsibilities
 
@@ -55,6 +62,6 @@ Each component folder has a `README.md` with its owner, purpose and interfaces.
 | Misael | [@sirbluefox](https://github.com/sirbluefox) | Sensors |
 | Grégoire | [@Lem0n3de8](https://github.com/Lem0n3de8) | Security and admin panel frontend |
 
-Fill in the GitHub handles as they are confirmed. Issues are assigned by this table.
+Issues are assigned by this table.
 
 <img src="docs/resources/architecture-overview.png" width="1100">

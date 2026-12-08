@@ -27,22 +27,24 @@
     },
     {
       "name": "sound",
-      "unit": "dB",
+      "unit": "% (relative loudness)",
       "profile": {
-        "c": 35,
+        "c": 15,
         "d": 40
       },
-      "source": "EN 15251:2007 (superseded by EN 16798-1:2019), Annex E, Table E.1, classrooms: default 35 dB(A) (c), top of range 40 (d). Newer values: EN 16798-1:2019, Annex B.6, not yet checked.",
+      "source": "PLACEHOLDER: relative loudness (0 = background at start-up, 100 = shouting at the microphone), not dB; not sourced (issue #4). Becomes dB if the sensor is calibrated; the sourced dB values are in docs/components/ml/criteria.md.",
       "basis": "placeholder"
     },
     {
       "name": "light",
-      "unit": "lux",
+      "unit": "raw (0-1023)",
       "profile": {
-        "a": 300,
-        "b": 500
+        "a": 100,
+        "b": 250,
+        "c": 900,
+        "d": 1000
       },
-      "source": "EN 12464-1:2021, classroom general activities: 500 lux (b). a = 300 is a team choice. To verify against the standard.",
+      "source": "PLACEHOLDER: raw photoresistor value, not lux (issue #4). Becomes lux with a calibration curve; lighting levels then from EN 12464-1, see docs/components/ml/criteria.md.",
       "basis": "placeholder"
     },
     {

@@ -31,6 +31,19 @@ TEST_DATABASE_URL=postgresql://roomrank:testonly@127.0.0.1:54329/roomrank_test p
 
 Without `TEST_DATABASE_URL` those tests are skipped and everything else still runs.
 
+### MQTT and CORS
+
+Set `MQTT_HOST` (for example `localhost` with Mosquitto on the Pi, see `sensors/README.md`) and the Pi subscribes to
+`confortroom/+/sensors` and `/status`; without it, nothing connects. Optional: `MQTT_PORT`, `MQTT_TOPIC_PREFIX`,
+`MQTT_USERNAME` and `MQTT_PASSWORD` (environment only, never in git). `/health` shows `mqtt: connected | disconnected`.
+
+A browser UI on another origin needs it listed: `CORS_ORIGINS=http://localhost:5173,https://rooms.example`. In demo
+mode (`PI_SIMULATOR=1`) the usual local dev servers (ports 3000, 4173, 5173, 8080) are allowed by default. There is
+never a wildcard. Not wired into Docker Compose yet: the broker is the host's Mosquitto.
+
+To test against a real broker: `podman run -d -p 127.0.0.1:18830:1883 docker.io/library/eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf`,
+then `MQTT_TEST_HOST=127.0.0.1 MQTT_TEST_PORT=18830 python -m pytest tests/test_mqtt_ingest.py`.
+
 ### Checks that CI also runs
 
 ```bash
@@ -38,6 +51,14 @@ ruff check . && ruff format --check .    # lint (including security rules) and f
 bandit -q -r app                         # common security mistakes
 pip-audit .                              # known vulnerabilities in dependencies
 ```
+
+## Things that surprise
+
+- Run **one worker** only (no `--workers 2`): the MQTT subscriber and the periodic jobs run inside the service.
+- Rooms, facilities and calendar events come from a **built-in mock even without `PI_SIMULATOR=1`**, until the web
+  services have an adapter. `PI_SIMULATOR` only controls the fake sensor values.
+- A sensor message for a room the Pi does not know is rejected.
+- Only one service may use the broker at a time: both would connect as `roomrank-pi` and disconnect each other.
 
 ## Layout and rules
 
@@ -63,9 +84,11 @@ if a change needs an arrow that is not in the list, change the design first, not
 | Done and tested | Still to do (issue) |
 |---|---|
 | scoring: compliance, AHP, aggregate | ranking service and `/ranking` (#29, #33) |
-| ingest with validation and ack-after-commit | real ingest transport adapter (after #1) |
+| ingest with validation and ack-after-commit | MQTT in Docker Compose (broker service) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
-| sync service and scheduler, simulator that keeps pushing | auth (#45) |
+| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | auth (#45) |
+| sync service and scheduler, simulator that keeps pushing | real facilities and calendar adapters (after #2) |
+| CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
 | API 1 routes, contract test, OpenAPI validity, CI workflow | CI run verified on GitHub (#36) |
 

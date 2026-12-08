@@ -5,7 +5,8 @@ node "Room A, B, C" {
   node "Arduino + sensors" as Ard
 }
 node "Raspberry Pi 4 Model B (4 GB)\nRaspberry Pi OS Lite" as Pi {
-  artifact "ingest + sync + ranking + REST API" as App
+  node "Mosquitto (MQTT broker)" as Broker
+  artifact "RoomRank service (1 worker):\ningest, sync, ranking, REST API" as App
   database "database" as DB
 }
 cloud "University network" {
@@ -16,7 +17,9 @@ node "User device (browser)" as Browser {
   artifact "UI1 / UI2" as UI
 }
 
-Ard --> Pi : Comm. B (wired or Wi-Fi)
+Ard --> Broker : Comm. B (MQTT over Ethernet)
+Broker --> App : subscribe
+App --> DB
 Pi --> Cal : Comm. D
 Pi --> Fac : Comm. C
 Browser --> Pi : Comm. E (HTTP/JSON)

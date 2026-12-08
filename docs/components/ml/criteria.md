@@ -10,6 +10,12 @@ Scope: university classrooms, heating season. A score of 1 lies between b and c,
 | Light       | lux            | 300 | 500 | -   | -   | EN 12464-1:2021                                                               | b                                   | a, no upper limit              | [ ]                     |
 | Air quality | index (0-1023) | -   | -   | 250 | 450 | Sensor baseline, not measured yet                                             | none                                | placeholder                    | [ ]                     |
 
+## What the Pi uses today
+
+`ml/criteria.json` carries the temperature and humidity rows above. The sound and light rows are the **targets after
+calibration**: the node currently sends sound as a relative loudness in % and light as a raw value from 0 to 1023, so
+the file holds placeholders in those units until the sensors are calibrated.
+
 ## Open points
 
 - Sound and light need calibrated dB and lux values from the sensor node.

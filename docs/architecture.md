@@ -18,14 +18,14 @@ written here when closed (list in section 4.4).
 | Team | Six students, one owner per component, parallel work from the first week (section 4.3) |
 | Constraints | Raspberry Pi 4 (4 GB, headless OS) as the central node; REST for the user-facing API (Comm. E); report due 2027-01-25, pitch 2027-02-01; hardware held by one member |
 | Lifetime | One semester. A demo, but described and built as if a facility team would run it |
-| What is likely to change | Communication protocols (A to D), database, sensor types, criteria and thresholds, the aggregation method, the set of rooms |
+| What is likely to change | Communication protocols, database, sensor types, criteria and thresholds, the aggregation method, the set of rooms |
 
 ### Priority of quality attributes
 
 | # | Attribute | Why it matters here | Requirements |
 |---|---|---|---|
 | 1 | Reliability | A ranking from missing or stale data is wrong and misleading. The Pi must keep collecting through outages and flag gaps | NFR2, NFR3, FR3, FR18 |
-| 2 | Maintainability (modularity) | Six people build five components against each other's interfaces, and the protocols are still open. Clean interfaces let parts be built, mocked and swapped independently | NFR8, NFR9, NFR10 |
+| 2 | Maintainability (modularity) | Six people build five components against each other's interfaces, and several interfaces were not fixed at the start. Clean interfaces let parts be built, mocked and swapped independently | NFR8, NFR9, NFR10 |
 | 3 | Usability | The product is pitched to ordinary students and teachers. A ranking nobody understands or reaches in a few taps does not sell | NFR6, NFR7, FR10 |
 | 4 | Security | Admin access and the optional token-protected API. The data is not personal (NFR5), so the stake is lower than in a system that holds accounts | NFR4, FR17 |
 
@@ -34,19 +34,19 @@ Not driving: **performance** (10 rooms and tens of users on a Pi is light; measu
 
 | Conflict | Decision | Cost accepted |
 |---|---|---|
-| Reliability over performance | Every reading is acknowledged by the Pi before the node forgets it; gaps are recorded, not hidden | Extra round trip per message; node needs a small buffer |
+| Reliability over performance | A reading counts as accepted only after the database commit; missing data is recorded as a gap, never hidden | One commit per value |
 | Maintainability over simplicity | Layers and ports between components instead of one script | More files and mapping code |
 | Usability over security | The user app and the ranking API are open; only the admin side requires login (JWT on the APIs is a bonus) | Anyone on the network can read rankings |
-| Reliability over write speed | Writes are batched where safe, but the acknowledgement follows the commit | Slightly slower ingest, fewer SD card writes than per-reading commits |
+| Simplicity over delivery guarantees | The node publishes with MQTT QoS 0 and does not buffer | Messages sent while the Pi or broker is down are lost; the loss is visible, not recovered |
 
 ### Testable statements
 
 | Attribute | Statement | Checked by |
 |---|---|---|
 | Reliability | After a sensor is unplugged for 5 minutes and plugged back in, readings resume and the gap is recorded with start and end | System test with the simulator, then with hardware |
-| Reliability | A message the Pi rejected or could not store is never acknowledged | Integration test with a failing database |
+| Reliability | A value the Pi rejected or could not store is never counted as accepted | Unit test with a failing database |
 | Reliability | A room whose sensor is stale is flagged in the ranking and never scored as perfect | Unit test of the scoring engine |
-| Maintainability | The Pi runs unchanged with the simulator or the real node as the data source | Run both |
+| Maintainability | The Pi's logic runs unchanged with the simulator or the real node as the data source | Run both |
 | Maintainability | Every interface (Comm. B to E, database schema) has a written contract before code depends on it | Review of the contract documents |
 | Usability | A first-time user gets a ranking in at most 3 interactions | Test with 3 outsiders |
 | Security | A call without a valid token gets 401 on every protected route | API test |
@@ -61,7 +61,7 @@ Not driving: **performance** (10 rooms and tens of users on a Pi is light; measu
 | Ports and adapters (hexagonal) | Data sources of the Pi: sensor node, calendar, facilities each come in through a port with a real adapter and a simulator adapter | The team works without the hardware; protocols can change without touching the logic | One more interface per source |
 | MVC / component UI | UI1 and UI2 | Separate what the user sees from the data calls | Fat controllers |
 
-An event-driven publish and subscribe link for Comm. B is a candidate, pending the protocol decision.
+Comm. B adds publish and subscribe (D17): the node publishes to a broker and does not know who consumes.
 
 ## 3. Architecture description: the 4+1 views
 
@@ -77,7 +77,7 @@ sensor data (data path), UC3 Monitor sensors (admin path). Section 3.6 walks UC1
 
 - A **Room** has facilities, sensors (one per measured quantity) and calendar events.
 - A **Reading** belongs to a sensor; a **SensorGap** records the period without readings.
-- A **Criterion** (temperature, CO2, humidity, sound) has a **DesiredProfile**: the default from a standard, or a
+- A **Criterion** (temperature, humidity, sound, light, air quality; CO2 only with a CO2 sensor) has a **DesiredProfile**: the default from a standard, or a
   user override. The user's **Preference** is a Saaty pairwise matrix; the weights are derived from it.
 - A **RankingRequest** produces a **RankingResult** of **RoomScores**, each with the contribution of each criterion.
 
@@ -112,9 +112,9 @@ Modules map one to one onto the repository folders and owners:
 
 | Module | Folder | Responsibility | Depends on |
 |---|---|---|---|
-| Sensor node | `sensors/` | Read sensors, package and send readings, simulator | nothing (talks Comm. B) |
+| Sensor node | `sensors/` | Read sensors, package and publish readings, serial fallback | nothing (talks Comm. B) |
 | Web services | `webservices/` | Serve calendar and room facilities | nothing (talks Comm. C and D) |
-| Pi core | `pi/` | Ingest, sync, database, scoring, REST API 1 and 2 | the contracts of the three above |
+| Pi core | `pi/` | Ingest, sync, database, scoring, REST API 1 and 2, sensor simulator | the contracts of the three above |
 | Decision model | `ml/` | Criteria, profiles, decision tree / ML | provides data to `pi/` |
 | User app | `frontend/user/` | UI1 | REST API 2, Swagger |
 | Admin app | `frontend/admin/` | UI2 | REST API 1, authentication |
@@ -124,17 +124,18 @@ Dependency rules:
 - Components talk only through the documented interfaces (Comm. A to E). No component reads another's storage.
 - Inside the Pi: API layer calls services, services call repositories and the scoring engine, repositories own the
   database. Services never call the API layer; the scoring engine never touches the database.
-- Contracts are written before the code that depends on them: OpenAPI for the REST APIs, a message schema for Comm. B
-  to D, SQL migrations for the schema.
+- Contracts are written before the code that depends on them: OpenAPI for the REST APIs, a message schema for Comm. B,
+  payload contracts for Comm. C and D, SQL migrations for the database.
 
 ### 3.4 Process view
 
 | Concern | Design |
 |---|---|
-| Concurrency | Ingest writes and API reads run at the same time on one database; reads never block ingest |
-| Background work | Calendar and facilities sync at an interval; gap detection compares reading timestamps with the expected interval |
-| Failure | A failed sync keeps the last good data and marks it with its age; a failed write is not acknowledged, so the node retries |
-| Time | All timestamps are UTC, ISO 8601; the Pi syncs its clock with NTP |
+| Processes | One service process with **exactly one worker**: the MQTT subscriber and the periodic jobs live in it, so a second worker would store and scan everything twice |
+| Concurrency | The MQTT thread writes while API requests read the same database |
+| Background work | Gap scan (30 s), facilities and calendar sync (5 min), criteria reload when the file changes (60 s) |
+| Failure | A failed sync keeps the last good data and `/health` reports `degraded`; a failed write is logged and the value is not accepted; the broker connection reconnects by itself |
+| Time | All timestamps are UTC, ISO 8601. The Pi stamps sensor messages, so its clock must be correct (NTP) |
 
 ### 3.5 Physical view
 
@@ -177,11 +178,22 @@ reading is flagged (process view: failure handling). All four views give the sam
 | D14 | PostgreSQL stores readings (indexed by sensor and time), gaps, facilities and events | SQLite, InfluxDB, MongoDB | Relational plus good time-range queries, mature, readable by dashboards | A service to run; about the memory budget of the Pi |
 | D15 | The Pi service, database and broker (if any) run with Docker Compose | systemd, scripts | One command to start, same on a laptop and the Pi | Needs a 64-bit OS image; some extra memory |
 | D16 | Data moves by the rules of [data-flow.md](data-flow.md): the node pushes, the Pi pulls the web services, clients pull from the Pi, offline hand-offs go through the repository | Direct links between components | Clear ownership; no component needs another's code at runtime | The Pi is the hub of every flow |
+| D17 | Comm. B is MQTT over Ethernet: the node publishes one JSON message per cycle to `confortroom/<roomId>/sensors`, a Mosquitto broker runs on the Pi, the Pi subscribes. A USB-serial bridge republishes into the same topics as a fallback. The node has no clock, so the Pi stamps each message with its UTC receive time | HTTP POST from the node, USB serial only, LoRa or BLE | Light, decouples the node from the consumers, the broker's Last Will reports a vanished node, one input path for both transports | QoS 0 gives the node no acknowledgement; losses show in the `seq` counter. The broker is anonymous on the closed lab network until the security work (#7) |
+| D18 | Sound is a relative loudness in % and light a raw 0 to 1023 value, as the hardware delivers; both are converted to dB and lux only if calibrated later. Air quality is a raw 0 to 1023 index, never CO2 | Claim dB and lux without calibration | Honest units; the report states what is measured | The criteria for sound, light and air quality are relative or placeholders, not regulation-based |
+| D19 | Browsers may call the API only from listed origins (`CORS_ORIGINS`); demo mode allows the usual local dev servers; never a wildcard | Allow every origin | UIs on another port work without opening the API to every site | Production must set the list explicitly |
 
-### 4.2 Deviations we accept
+### 4.2 Deviations and known risks we accept
 
-- The Pi is a single point of failure. Mitigation: documented recovery steps and a simulator for development.
-- Rankings are open while the JWT work is a bonus. Mitigation: no personal data in any response (NFR5).
+| Risk | Effect | Mitigation or next step |
+|---|---|---|
+| The Pi is a single point of failure | No data and no rankings while it is down | Restart policy, runbook, simulator for development |
+| MQTT QoS 0, no buffer in the node | Readings sent while the Pi or broker is down are lost | Message counter and sensor gaps make the loss visible |
+| The broker accepts anonymous clients | Anyone on the same network can publish false readings and so change a ranking | Closed lab network only; broker authentication belongs to the security work ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)) |
+| History routes are open | Anyone on the network can read sensor history | One authentication hook is ready ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)); no personal data in any response (NFR5) |
+| The Pi has no real-time clock | On a network without internet access the clock can be wrong after a power loss, and so are all timestamps | Demo network must reach an NTP server, or the clock is set by hand before the demo |
+| Facilities and calendar come from a built-in mock | Rankings would use invented rooms and lectures until the real services are connected | Adapter for the web services ([#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2)) |
+| One reading is one database connection and commit | Many small writes on a microSD card | Acceptable for the demo; batch per message if the measurements on the Pi require it |
+| Cheap sensors | Temperature and humidity are coarse (DHT11 class), sound and light are uncalibrated | State accuracy in the report; do not present small score differences as meaningful |
 
 ### 4.3 Conway's law
 
@@ -198,7 +210,7 @@ contract.
 
 ### 4.4 Open decisions
 
-Tracked as `Decision:` issues. Not decided here: transport per link (Comm. A to D), criteria and their sources,
+Tracked as `Decision:` issues. Not decided here: transport of Comm. C and D, criteria and their sources,
 aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, how future time slots
 are scored (current, historical or predicted conditions), data retention on the Pi, authentication scheme, frontend
 stack.

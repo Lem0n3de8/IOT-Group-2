@@ -11,7 +11,7 @@ rectangle "UI2" as UI2
 rectangle "Third parties" as Third
 rectangle "Daniel\n(criteria, model)" as ML
 
-Node -[#2E7D32]-> Pi : F1 readings, alerts\n(node pushes, Pi acks)
+Node -[#2E7D32]-> Pi : F1 readings, status\n(node publishes over MQTT, no ack)
 Pi -[#1565C0]-> Fac : F2 pull
 Pi -[#1565C0]-> Cal : F3 pull
 UI1 -[#1565C0]-> Pi : F4 request
