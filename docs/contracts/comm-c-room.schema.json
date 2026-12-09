@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comm-c-room.schema.json",
+  "$defs": {
+    "Facility": {
+      "properties": {
+        "type": {
+          "description": "Facility type, lower-case identifier (videoprojector, computers, ...)",
+          "examples": [
+            "videoprojector"
+          ],
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        },
+        "quantity": {
+          "description": "How many of this facility the room has (1 for a single installed item)",
+          "examples": [
+            1
+          ],
+          "minimum": 0,
+          "title": "Quantity",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "quantity"
+      ],
+      "title": "Facility",
+      "type": "object"
+    },
+    "RoomLinks": {
+      "properties": {
+        "self": {
+          "title": "Self",
+          "type": "string"
+        },
+        "facilities": {
+          "title": "Facilities",
+          "type": "string"
+        },
+        "calendar": {
+          "description": "Room calendar on the Comm D service (Google Calendar v3 path)",
+          "title": "Calendar",
+          "type": "string"
+        }
+      },
+      "required": [
+        "self",
+        "facilities",
+        "calendar"
+      ],
+      "title": "RoomLinks",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "id": {
+      "examples": [
+        "Room_1"
+      ],
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "examples": [
+        "Room_1"
+      ],
+      "title": "Name",
+      "type": "string"
+    },
+    "capacity": {
+      "description": "Number of seats",
+      "minimum": 0,
+      "title": "Capacity",
+      "type": "integer"
+    },
+    "facilities": {
+      "items": {
+        "$ref": "#/$defs/Facility"
+      },
+      "title": "Facilities",
+      "type": "array"
+    },
+    "version": {
+      "description": "Store version at which this room last changed",
+      "title": "Version",
+      "type": "integer"
+    },
+    "updated": {
+      "description": "Time of the last change, ISO 8601 UTC",
+      "title": "Updated",
+      "type": "string"
+    },
+    "links": {
+      "$ref": "#/$defs/RoomLinks"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "capacity",
+    "facilities",
+    "version",
+    "updated",
+    "links"
+  ],
+  "title": "Comm C room",
+  "type": "object"
+}

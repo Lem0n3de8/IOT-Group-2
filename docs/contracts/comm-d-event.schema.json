@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comm-d-event.schema.json",
+  "$defs": {
+    "EventDateTime": {
+      "properties": {
+        "dateTime": {
+          "description": "RFC 3339 date-time. Responses always use UTC",
+          "examples": [
+            "2024-10-29T09:00:00Z"
+          ],
+          "title": "Datetime",
+          "type": "string"
+        },
+        "timeZone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Input only: IANA zone used to read a dateTime without offset (default UTC). Responses always say \"UTC\"",
+          "examples": [
+            "UTC"
+          ],
+          "title": "Timezone"
+        }
+      },
+      "required": [
+        "dateTime"
+      ],
+      "title": "EventDateTime",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "kind": {
+      "const": "calendar#event",
+      "default": "calendar#event",
+      "title": "Kind",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "status": {
+      "default": "confirmed",
+      "enum": [
+        "confirmed",
+        "tentative",
+        "cancelled"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Room id (= calendar id)",
+      "title": "Location"
+    },
+    "start": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventDateTime"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "end": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventDateTime"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "created": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "ISO 8601 UTC",
+      "title": "Created"
+    },
+    "updated": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "ISO 8601 UTC",
+      "title": "Updated"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "Comm D event",
+  "type": "object"
+}

@@ -1,0 +1,4 @@
+# Runtime databases, created on first start
+data/*.db
+data/*.db-journal
+.pytest_cache/
