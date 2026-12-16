@@ -6,7 +6,7 @@ changes. Lines starting with '#' and lines that are not JSON are log lines from 
 
     pip install -r sensors/tools/requirements.txt
     python sensors/tools/serial_to_mqtt.py                      # auto-detects the Arduino, broker on localhost
-    python sensors/tools/serial_to_mqtt.py --port /dev/ttyACM0 --broker 192.168.1.100 --room room-a
+    python sensors/tools/serial_to_mqtt.py --port /dev/ttyACM0 --broker 192.168.1.100 --room Room_1
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def main() -> None:
     parser.add_argument("--baud", type=int, default=9600)
     parser.add_argument("--broker", default="localhost", help="broker host or IP (default: localhost)")
     parser.add_argument("--broker-port", type=int, default=1883)
-    parser.add_argument("--room", default="room-a", help="room id of this node, for the status topic")
+    parser.add_argument("--room", default="Room_1", help="room id of this node, for the status topic")
     args = parser.parse_args()
 
     port = args.port or find_port()
