@@ -14,7 +14,7 @@ from app.scoring.ahp import matrix_from_pairs, priority_vector
 from app.scoring.compliance import compliance
 from app.scoring.slots import first_free_slot
 from app.services.criteria_service import CriteriaService
-from app.services.monitoring_service import LatestReading, MonitoringService
+from app.services.monitoring_service import MonitoringService
 
 DEFAULT_WINDOW = timedelta(hours=48)  # FR8: the next two days
 CLOCK_TOLERANCE = timedelta(minutes=1)  # a client asking for "from now" arrives slightly in the past
@@ -36,6 +36,14 @@ class RankingRequest:
     accessible: bool = False
     comparisons: tuple[tuple[str, str, float], ...] = ()  # Saaty: (a, b, how many times more important a is)
     profiles: tuple[tuple[Quantity, Profile], ...] = ()  # overrides for this request only
+
+
+@dataclass(frozen=True)
+class Condition:
+    """The value one criterion of a room is expected to have during a slot (decision #64)."""
+
+    value: float
+    stale: bool
 
 
 @dataclass(frozen=True)
@@ -75,8 +83,8 @@ class Ranking:
 class RankingService:
     """Filter, score and order the rooms. No HTTP types, no SQL.
 
-    The conditions a slot is scored with are the current readings (decision #64, option 1). A history or prediction
-    source would replace ``_conditions`` only.
+    Scoring sees ``conditions(room, slot)``, not raw readings. Today they are the current readings for every slot
+    (decision #64, option 1); a history or prediction source replaces ``_conditions`` only.
     """
 
     def __init__(
@@ -172,24 +180,21 @@ class RankingService:
             failed.append("accessible")
         return failed
 
-    def _conditions(self, room_id: str) -> dict[Quantity, LatestReading]:
-        """The values a slot of this room is scored with."""
-        return {x.reading.quantity: x for x in self._monitoring.latest(room_id)}
+    def _conditions(self, room_id: str, slot: tuple[datetime, datetime]) -> dict[Quantity, Condition]:
+        """Expected values of this room during ``slot``. The current readings stand in for any slot for now."""
+        return {x.reading.quantity: Condition(x.reading.value, x.stale) for x in self._monitoring.latest(room_id)}
 
     def _score(
         self, room: Room, slot: tuple[datetime, datetime], criteria: list[Criterion], weights: dict[str, float]
     ) -> RoomScore:
-        conditions = self._conditions(room.id)
+        conditions = self._conditions(room.id, slot)
         present = [c for c in criteria if c.name in conditions]
         values = {
-            c.name.value: compliance(conditions[c.name].reading.value, c.profile, conditions[c.name].stale)
-            for c in present
+            c.name.value: compliance(conditions[c.name].value, c.profile, conditions[c.name].stale) for c in present
         }
         score, parts = aggregate(values, weights)
         contributions = tuple(
-            Contribution(
-                c.name, conditions[c.name].reading.value, c.unit, p.compliance, p.weight, conditions[c.name].stale
-            )
+            Contribution(c.name, conditions[c.name].value, c.unit, p.compliance, p.weight, conditions[c.name].stale)
             for c, p in zip(present, parts, strict=True)
         )
         coverage = sum(weights[c.name.value] for c in present)
