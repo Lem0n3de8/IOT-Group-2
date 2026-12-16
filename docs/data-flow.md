@@ -22,8 +22,8 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 | # | From | To | Data | Initiator | Format and contract | Frequency |
 |---|---|---|---|---|---|---|
 | F1 | Sensor node | Pi | Readings (alerts reserved), online/offline status | Node publishes to the Pi's broker; no acknowledgement | [`sensors/message-schema.json`](../sensors/message-schema.json) over MQTT (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | One message per node every 5 s |
-| F2 | Facilities service | Pi | Facilities per room | Pi pulls | JSON payload (Comm. C), decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) | Hourly, or on demand |
-| F3 | Calendar service | Pi | Events per room and period, time and room only | Pi pulls | JSON payload (Comm. D), decision #2 | Every few minutes |
+| F2 | Facilities service | Pi | Facilities per room | Pi pulls | REST/JSON (Comm. C), decision D22 | Every 15 minutes |
+| F3 | Calendar service | Pi | Events per room and period, time and room only | Pi pulls | REST/JSON (Comm. D), decision D22 | Every 5 minutes |
 | F4 | Pi | UI1 | Ranking, criteria, latest readings, facilities, events | UI1 requests | [`pi/openapi.yaml`](../pi/openapi.yaml) | On user action |
 | F5 | Pi | UI2 | Readings history, gaps, sensor status, facilities, events | UI2 requests | `pi/openapi.yaml` | On page load, polling |
 | F6 | Pi | Third-party apps | Same routes as F4 and F5 within their access | Client requests | `pi/openapi.yaml` | Client's choice |

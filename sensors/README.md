@@ -24,6 +24,9 @@ tools/serial_to_mqtt.py             USB fallback: serial JSON lines -> MQTT, sam
 
 ### 1. Broker on the Pi (once)
 
+The Pi's Docker Compose stack includes the broker (`pi/mosquitto.conf`); with that running, skip this step. The full
+test on the Pi is in [hardware-test.md](../docs/components/pi/hardware-test.md). Without Docker:
+
 ```bash
 sudo apt install mosquitto mosquitto-clients
 printf "listener 1883\nallow_anonymous true\n" | sudo tee /etc/mosquitto/conf.d/local.conf
@@ -33,7 +36,7 @@ hostname -I                                   # the Pi's IP, needed in the firmw
 ```
 
 Mosquitto 2 only accepts local clients without the `listener` line. `allow_anonymous` is for the closed lab
-network only; securing the broker is part of the security work (#45).
+network only; securing the broker is tracked in #20.
 
 ### 2. Firmware
 
