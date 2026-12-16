@@ -19,6 +19,11 @@ With containers: `cp .env.example .env`, set a password, `docker compose up --bu
 migrations itself on start (`app/repositories/migrate.py`); without `DATABASE_URL` it stores in memory. The stack
 also starts the sensor broker on port 1883 (`mosquitto.conf`, anonymous for now) and connects the service to it.
 
+### Smoke test of the whole stack
+
+With the containers up and `PI_SIMULATOR=0` in `.env`, `./tools/smoke_test.sh` publishes one sensor message to the
+broker and checks that the room is ranked. CI runs it on every change.
+
 ### Tests against PostgreSQL
 
 The repository and database tests run on a throwaway database whose name must end in `_test` (the schema is

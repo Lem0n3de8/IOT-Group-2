@@ -43,6 +43,18 @@ jobs:
       - run: ruff format --check .
       - run: bandit -q -r app  # common security mistakes in the code
       - run: python -m pytest -q  # unit, API, contract (incl. OpenAPI validity), architecture, PostgreSQL
+  smoke:  # the image builds and the whole stack works: broker, database, service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pi
+    steps:
+      - uses: actions/checkout@v4
+      - run: sed 's/^PI_SIMULATOR=1/PI_SIMULATOR=0/' .env.example > .env  # the example password, throwaway stack
+      - run: docker compose up -d --build
+      - run: ./tools/smoke_test.sh
+      - if: failure()
+        run: docker compose logs --tail 100
   dependencies:
     runs-on: ubuntu-latest
     steps:
