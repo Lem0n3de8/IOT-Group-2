@@ -60,12 +60,24 @@ pip-audit .                              # known vulnerabilities in dependencies
 - A sensor message for a room the Pi does not know is rejected.
 - Only one service may use the broker at a time: both would connect as `roomrank-pi` and disconnect each other.
 
+## Try the ranking
+
+With the demo server running (`PI_SIMULATOR=1`):
+
+```
+curl 'http://localhost:8000/api/v1/ranking'
+curl 'http://localhost:8000/api/v1/ranking?facility=projector&minSeats=20&slotMinutes=90'
+curl 'http://localhost:8000/api/v1/ranking?compare=temperature:airQuality:3&profile=temperature:18,19,21,23'
+```
+
+All parameters, the scoring rules and the error cases are in [`openapi.yaml`](openapi.yaml) (`/api/v1/ranking`).
+
 ## Layout and rules
 
 ```
 app/
   domain/        plain types (Room, Reading, Profile)                 depends on nothing
-  scoring/       pure functions: compliance, AHP, aggregate           stdlib + numpy only
+  scoring/       pure functions: compliance, AHP, aggregate, slots    stdlib + numpy only
   ports/         interfaces to the outside (sensor messages, sources) domain only
   adapters/      simulator now; real transports after decisions #1, #2   ports, domain
   repositories/  storage interfaces, in-memory, PostgreSQL            domain only
@@ -83,14 +95,15 @@ if a change needs an arrow that is not in the list, change the design first, not
 
 | Done and tested | Still to do (issue) |
 |---|---|
-| scoring: compliance, AHP, aggregate | ranking service and `/ranking` (#29, #33) |
+| scoring: compliance, AHP, aggregate, free-slot search | measure the ranking on the Pi (#20, NFR1) |
 | ingest with validation and ack-after-commit | MQTT in Docker Compose (broker service) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
 | MQTT subscriber for Misael's node messages, tested with a real broker (#1) | auth (#45) |
 | sync service and scheduler, simulator that keeps pushing | real facilities and calendar adapters (after #2) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
-| API 1 routes, contract test, OpenAPI validity, CI workflow | CI run verified on GitHub (#36) |
+| API 1 routes, contract test, OpenAPI validity, CI workflow | frontend CI and end-to-end smoke test (#36) |
+| ranking service and `/api/v1/ranking` (#33) | confirm method and future slots (#5, #64) |
 
 Background jobs run in the app's lifespan (`app/scheduler.py`): gap scan every 30 s, facilities and calendar sync every
 5 min, criteria reload when the file changes (every minute), and, with `PI_SIMULATOR=1`, a simulated sensor round every minute. Intervals are environment settings

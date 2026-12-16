@@ -76,7 +76,8 @@ class MemoryRoomRepository:
 
     def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
         keep = [e for e in self._events if not (e.end > start and e.start < end)]
-        self._events = keep + [e for e in events if e.room_id in self._rooms]
+        # An event is unique by room, start and end, like the database key: a source may repeat finished events.
+        self._events = list(dict.fromkeys(keep + [e for e in events if e.room_id in self._rooms]))
 
 
 class MemoryGapRepository:

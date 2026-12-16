@@ -19,7 +19,7 @@ database DB
 
 User -> UI : setNeedsAndPreferences(facilities, window, saatyMatrix, profile?)
 activate UI
-UI -> Ctl : GET /ranking?facilities&seats&from&to&weights&profile
+UI -> Ctl : GET /ranking?facility&minSeats&accessible&from&to&slotMinutes&compare&profile
 activate Ctl
 Ctl -> Rank : rank(request)
 activate Rank
@@ -36,6 +36,10 @@ DB --> Repo : events
 Repo --> Rank : events
 deactivate Repo
 Rank -> Rank : keepRoomsFreeForSlot(length)
+Rank -> Score : weights = priorityVector(saatyMatrix)
+activate Score
+Score --> Rank : weights + consistency ratio
+deactivate Score
 alt at least one room free
   Rank -> Repo : latestReadings(freeRooms)
   activate Repo
@@ -46,11 +50,10 @@ alt at least one room free
   Rank -> Score : score(readings, profile, weights)
   activate Score
   Score -> Score : compliance = map(reading, profile)
-  Score -> Score : weights = priorityVector(saatyMatrix)
   Score -> Score : aggregate(compliance, weights)
   Score --> Rank : scores + contributions
   deactivate Score
-  Rank --> Ctl : ranking(rooms best first, scores, staleFlags)
+  Rank --> Ctl : ranking(rooms best first, scores, stale and missing flags)
 else no room passes the filters
   Rank --> Ctl : emptyRanking(mostRestrictiveFilter)
 end

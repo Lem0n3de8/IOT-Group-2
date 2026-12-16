@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -48,10 +49,8 @@ def test_raw_history_over_24h_needs_buckets():
 
 
 def test_planned_routes_say_so():
-    for path in ("/api/v1/ranking",):
-        r = client.get(path)
-        assert r.status_code == 501 and r.json()["code"] == "not_implemented"
-    assert client.post("/api/v1/auth/login").status_code == 501
+    r = client.post("/api/v1/auth/login")
+    assert r.status_code == 501 and r.json()["code"] == "not_implemented"
 
 
 def test_timestamp_without_offset_is_read_as_utc_not_a_crash():
@@ -89,11 +88,62 @@ def test_unknown_route_has_the_same_error_shape():
     assert r.status_code == 404 and set(r.json()) == {"code", "message"}
 
 
-def test_ranking_stub_validates_its_parameters():
-    assert client.get("/api/v1/ranking", params={"slotMinutes": 5}).status_code == 400
-    assert (
-        client.get("/api/v1/ranking", params={"minSeats": 10, "facility": ["projector", "chair:10"]}).status_code == 501
-    )
+def test_ranking_answers_with_the_contract_fields():
+    body = client.get("/api/v1/ranking").json()
+    assert set(body) == {"generatedAt", "weights", "consistencyRatio", "rooms", "emptyReason"}
+    assert {r["room"]["id"] for r in body["rooms"]} == {"room-a", "room-b", "room-c"}
+    assert sum(body["weights"].values()) == pytest.approx(1.0)
+    first = body["rooms"][0]
+    assert set(first) == {"rank", "room", "score", "stale", "freeSlot", "contributions", "missing"}
+    assert first["rank"] == 1 and set(first["freeSlot"]) == {"start", "end"}
+    assert set(first["contributions"][0]) == {"criterion", "value", "unit", "compliance", "weight", "stale"}
+    assert sum(c["compliance"] * c["weight"] for c in first["contributions"]) == pytest.approx(first["score"])
+
+
+def test_ranking_reads_every_query_format():
+    params = {
+        "minSeats": 20,
+        "facility": ["projector", "chair:24"],
+        "compare": ["temperature:airQuality:3", "temperature:sound:1/5"],
+        "profile": ["temperature:20,23,,"],
+        "accessible": "true",
+        "slotMinutes": 90,
+    }
+    r = client.get("/api/v1/ranking", params=params)
+    assert r.status_code == 200, r.json()
+    assert [x["room"]["id"] for x in r.json()["rooms"]] == ["room-a"]
+
+
+def test_ranking_with_no_match_explains_itself():
+    body = client.get("/api/v1/ranking", params={"facility": "telescope"}).json()
+    assert body["rooms"] == [] and body["emptyReason"] == "facility"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"slotMinutes": 5},
+        {"facility": ":3"},
+        {"facility": "chair:many"},
+        {"facility": "chair:0"},
+        {"compare": "temperature:sound"},
+        {"compare": "temperature:sound:lots"},
+        {"compare": "temperature:sound:1/0"},
+        {"compare": "temperature:sound:nan"},
+        {"compare": "temperature:radon:3"},
+        {"compare": "temperature:temperature:5"},
+        {"profile": "temperature:20,23"},
+        {"profile": "radon:1,2,3,4"},
+        {"profile": "temperature:a,b,c,d"},
+        {"profile": "temperature:24,20,,"},
+        {"profile": "temperature:,,,inf"},
+        {"to": "2020-01-01T00:00:00Z"},
+        {"from": "9999-12-31T23:00:00Z"},
+    ],
+)
+def test_ranking_rejects_bad_parameters_with_400(params):
+    r = client.get("/api/v1/ranking", params=params)
+    assert r.status_code == 400 and set(r.json()) == {"code", "message"}, r.json()
 
 
 def test_sensor_status_lists_every_known_sensor():
@@ -119,3 +169,8 @@ def test_gaps_use_the_contract_field_names():
 def test_health_reports_the_last_sync_and_runs_background_jobs():
     with TestClient(create_app(Settings(simulator=True, gap_scan_interval_s=1))) as live:  # lifespan starts the jobs
         assert live.get("/health").json()["lastSyncAt"] is not None
+
+
+def test_a_timestamp_that_overflows_when_converted_is_400():
+    p = {"from": "9999-12-31T23:00:00-05:00", "to": "9999-12-31T23:30:00-05:00"}
+    assert client.get("/api/v1/rooms/room-a/events", params=p).status_code == 400

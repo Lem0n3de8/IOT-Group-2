@@ -83,28 +83,39 @@ sensor data (data path), UC3 Monitor sensors (admin path). Section 3.6 walks UC1
 
 Scoring rule (from the brief, figure 2):
 
-1. Filter rooms by facilities, seats and calendar.
-2. For each room and criterion, map the latest reading to a compliance value in [0, 1] with the profile. The profile
+1. Filter rooms by facilities, seats, accessibility and calendar (a slot of the requested length must be free).
+2. Derive criterion weights from the Saaty matrix (priority vector). Comparisons the user does not give count as 1.
+3. For each room and criterion, map the current reading to a compliance value in [0, 1] with the profile. The profile
    is a trapezoid (a, b, c, d): 0 below a and above d, 1 between b and c, linear in between. A user profile can be a
-   one-sided ramp.
-3. Derive criterion weights from the Saaty matrix (priority vector).
-4. Aggregate compliance values and weights into one score per room; rank best first.
-5. A stale reading is flagged and never counted as compliant.
+   one-sided ramp. A stale reading is flagged and never counted as compliant.
+4. Aggregate compliance values and weights into one score per room (weighted sum). A criterion without any reading is
+   left out and the other weights are rescaled.
+5. Order best first; rooms with data for less than half of the total weight come after all others. Equal scores share
+   a rank and are ordered by room id.
 
-Pseudocode for the report:
+Pseudocode for the report (code: `pi/app/services/ranking_service.py`):
 
 ```
 rank(request):
-    rooms  = rooms matching request.facilities and request.minSeats
-    rooms  = rooms with a free slot of request.slotLength in request.window
-    w      = priorityVector(request.preference.saatyMatrix)      # or equal weights
+    window  = request window, start moved to now if past, at most 14 days ahead
+    w       = priorityVector(saatyMatrix(request.comparisons))   # equal weights without comparisons
+    result  = []
     for room in rooms:
-        for criterion in criteria:
+        slot = first gap of request.slotLength in the calendar of room within window
+        if room lacks a facility, seats or accessibility, or slot is none: count the reason, continue
+        present = criteria that have a reading in room
+        for criterion in present:
             r = latestReading(room, criterion)
             c[criterion] = 0 if r is stale else compliance(r.value, profile(criterion))
-        score[room] = aggregate(c, w)
-    return rooms sorted by score descending, with c and w per room
+        score   = sum(w[x] * c[x] for x in present) / sum(w[x] for x in present)     # 0 if none present
+        covered = sum(w[x] for x in present) >= 0.5
+        result += (room, slot, score, covered, c)
+    if result is empty: return the reason that removed the most rooms
+    return result sorted by (covered first, score descending, room id), equal scores sharing a rank
 ```
+
+**Slot search.** Walk the events of the room in start order, keeping the earliest moment still free; stop at the first
+gap that is long enough. Events may overlap; one that only touches the slot does not block it.
 
 ### 3.3 Development view
 
@@ -181,6 +192,7 @@ reading is flagged (process view: failure handling). All four views give the sam
 | D17 | Comm. B is MQTT over Ethernet: the node publishes one JSON message per cycle to `confortroom/<roomId>/sensors`, a Mosquitto broker runs on the Pi, the Pi subscribes. A USB-serial bridge republishes into the same topics as a fallback. The node has no clock, so the Pi stamps each message with its UTC receive time | HTTP POST from the node, USB serial only, LoRa or BLE | Light, decouples the node from the consumers, the broker's Last Will reports a vanished node, one input path for both transports | QoS 0 gives the node no acknowledgement; losses show in the `seq` counter. The broker is anonymous on the closed lab network until the security work (#7) |
 | D18 | Sound is a relative loudness in % and light a raw 0 to 1023 value, as the hardware delivers; both are converted to dB and lux only if calibrated later. Air quality is a raw 0 to 1023 index, never CO2 | Claim dB and lux without calibration | Honest units; the report states what is measured | The criteria for sound, light and air quality are relative or placeholders, not regulation-based |
 | D19 | Browsers may call the API only from listed origins (`CORS_ORIGINS`); demo mode allows the usual local dev servers; never a wildcard | Allow every origin | UIs on another port work without opening the API to every site | Production must set the list explicitly |
+| D20 | The ranking scores the current readings with a weighted sum and AHP weights; missing criteria are rescaled away, and rooms measured for less than half the weight are listed last (proposals of [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) and [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64), to be confirmed) | TOPSIS; predicted values per slot; counting missing data as 0; rescaling alone | Explainable, contributions add up to the score; a room with one good sensor cannot win | A bad value can be offset by good ones; a slot in two days is judged by today's air |
 
 ### 4.2 Deviations and known risks we accept
 
@@ -193,6 +205,8 @@ reading is flagged (process view: failure handling). All four views give the sam
 | The Pi has no real-time clock | On a network without internet access the clock can be wrong after a power loss, and so are all timestamps | Demo network must reach an NTP server, or the clock is set by hand before the demo |
 | Facilities and calendar come from a built-in mock | Rankings would use invented rooms and lectures until the real services are connected | Adapter for the web services ([#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2)) |
 | One reading is one database connection and commit | Many small writes on a microSD card | Acceptable for the demo; batch per message if the measurements on the Pi require it |
+| Every requested slot is scored with the current readings | The order for a slot tomorrow says how the rooms are now, not how they will be | Say so in the UI; history or prediction is decision [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64) |
+| Comparisons the user skips count as 1 | One strong comparison alone moves the weights less than its value suggests and can exceed the consistency limit | The UI collects every pair or offers presets, and warns above 0.1 |
 | Cheap sensors | Temperature and humidity are coarse (DHT11 class), sound and light are uncalibrated | State accuracy in the report; do not present small score differences as meaningful |
 
 ### 4.3 Conway's law

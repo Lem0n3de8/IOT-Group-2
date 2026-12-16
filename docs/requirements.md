@@ -274,16 +274,16 @@ not yet verified on the Raspberry Pi with the real sensor node.
 |---|---|---|
 | FR1 collect and store | Done | End-to-end run with the real node and Pi |
 | FR2 facilities and calendar | Partial | Only a built-in mock source; no adapter for the real services |
-| FR3 gaps, FR18 stale flag | Done in API 1 | The ranking, which must also flag stale rooms |
-| FR4, FR5 profiles | Partial | Compliance function and criteria file exist; thresholds are not yet verified; user override needs the ranking |
-| FR6 Saaty weights | Partial | Computation done; not reachable through the API |
-| FR7 to FR10, FR12 ranking | Not started | Filters, free-slot search, ranking endpoint |
+| FR3 gaps, FR18 stale flag | Done | |
+| FR4, FR5 profiles | Partial | Compliance, default and per-request profiles work; default thresholds are not yet verified |
+| FR6 Saaty weights, FR7 to FR10, FR12 ranking | Done | Slots are scored with current readings; method to be confirmed ([#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5), [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64)) |
 | FR11 API 1, FR13 Swagger | Done | |
 | FR14 to FR16 user interfaces | Not started | |
 | FR17 authentication | Not started | One allow-all hook; history routes are open |
-| FR19, FR20 presets, accessibility filter | Not started | |
+| FR19 presets | Not started | |
+| FR20 accessibility filter | Done | |
 | FR21 interval configuration | Partial | One interval for all sensor types |
-| NFR1, NFR11 performance and memory | Not measured on the Pi | |
+| NFR1, NFR11 performance and memory | Not measured on the Pi | A ranking of 10 rooms took about 260 ms on a development laptop |
 | NFR13 bounded storage | Not started | No retention rule yet ([#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65)) |
 | NFR14 time zones | Partial | UTC storage done; local display belongs to the UIs |
 | NFR15 operability | Partial | Logs and `/health` done; runbook missing |

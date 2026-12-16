@@ -35,6 +35,7 @@ class Settings:
     intervals: dict[Quantity, int] = field(default_factory=lambda: dict(DEFAULT_INTERVALS))
     max_future_skew_s: int = 300  # reject readings stamped more than this in the future
     max_raw_window_h: int = 24  # API: longer history needs bucketMinutes
+    calendar_days: int = 14  # how far ahead a ranking may ask (the calendar is synced one day further)
     mqtt_host: str | None = None  # MQTT_HOST: set to enable the Comm. B subscriber (Mosquitto on the Pi: localhost)
     mqtt_port: int = 1883
     mqtt_topic_prefix: str = "confortroom"

@@ -9,7 +9,11 @@ Interface for students and teachers: needs and preferences (Saaty scale, desired
 ## Interfaces and contracts
 
 - Calls the ranking, criteria and latest-readings routes of the Pi API; contract:
-  [`pi/openapi.yaml`](../../../pi/openapi.yaml) (review it as the client owner). The ranking route answers `501` until built.
+  [`pi/openapi.yaml`](../../../pi/openapi.yaml) (review it as the client owner).
+- The ranking works in demo mode. Worth showing to the user: `stale` (a sensor is silent), `missing` (a criterion has
+  no data), `emptyReason`, and that a later slot is judged by the current readings.
+- Comparisons that are not sent count as 1. Ask for every pair (10 for 5 criteria) or offer presets, and warn when
+  `consistencyRatio` is above 0.1.
 - Stories US1 to US9 in [requirements](../../requirements.md).
 
 ## Decisions
