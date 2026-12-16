@@ -38,6 +38,8 @@ class Settings:
     calendar_days: int = 14  # how far ahead a ranking may ask (the calendar is synced one day further)
     mqtt_host: str | None = None  # MQTT_HOST: set to enable the Comm. B subscriber (Mosquitto on the Pi: localhost)
     mqtt_port: int = 1883
+    facilities_url: str | None = None  # FACILITIES_URL: Comm. C service; unset: built-in demo rooms
+    calendar_url: str | None = None  # CALENDAR_URL: Comm. D service; unset: built-in demo bookings
     mqtt_topic_prefix: str = "confortroom"
     mqtt_username: str | None = None  # from the environment only, never in code or git
     mqtt_password: str | None = None
@@ -63,6 +65,8 @@ class Settings:
             simulator=simulator,
             mqtt_host=os.environ.get("MQTT_HOST") or None,
             mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
+            facilities_url=os.environ.get("FACILITIES_URL") or None,
+            calendar_url=os.environ.get("CALENDAR_URL") or None,
             mqtt_topic_prefix=os.environ.get("MQTT_TOPIC_PREFIX", "confortroom"),
             mqtt_username=os.environ.get("MQTT_USERNAME") or None,
             mqtt_password=os.environ.get("MQTT_PASSWORD") or None,

@@ -16,7 +16,8 @@ python -m pytest                                  # unit, API, contract and arch
 ```
 
 With containers: `cp .env.example .env`, set a password, `docker compose up --build`. The service applies the SQL
-migrations itself on start (`app/repositories/migrate.py`); without `DATABASE_URL` it stores in memory.
+migrations itself on start (`app/repositories/migrate.py`); without `DATABASE_URL` it stores in memory. The stack
+also starts the sensor broker on port 1883 (`mosquitto.conf`, anonymous for now) and connects the service to it.
 
 ### Tests against PostgreSQL
 
@@ -33,13 +34,13 @@ Without `TEST_DATABASE_URL` those tests are skipped and everything else still ru
 
 ### MQTT and CORS
 
-Set `MQTT_HOST` (for example `localhost` with Mosquitto on the Pi, see `sensors/README.md`) and the Pi subscribes to
+Docker Compose sets this up by itself. Otherwise set `MQTT_HOST` (for example `localhost`, see `sensors/README.md`) and the Pi subscribes to
 `confortroom/+/sensors` and `/status`; without it, nothing connects. Optional: `MQTT_PORT`, `MQTT_TOPIC_PREFIX`,
 `MQTT_USERNAME` and `MQTT_PASSWORD` (environment only, never in git). `/health` shows `mqtt: connected | disconnected`.
 
 A browser UI on another origin needs it listed: `CORS_ORIGINS=http://localhost:5173,https://rooms.example`. In demo
 mode (`PI_SIMULATOR=1`) the usual local dev servers (ports 3000, 4173, 5173, 8080) are allowed by default. There is
-never a wildcard. Not wired into Docker Compose yet: the broker is the host's Mosquitto.
+never a wildcard.
 
 To test against a real broker: `podman run -d -p 127.0.0.1:18830:1883 docker.io/library/eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf`,
 then `MQTT_TEST_HOST=127.0.0.1 MQTT_TEST_PORT=18830 python -m pytest tests/test_mqtt_ingest.py`.
@@ -55,8 +56,10 @@ pip-audit .                              # known vulnerabilities in dependencies
 ## Things that surprise
 
 - Run **one worker** only (no `--workers 2`): the MQTT subscriber and the periodic jobs run inside the service.
-- Rooms, facilities and calendar events come from a **built-in mock even without `PI_SIMULATOR=1`**, until the web
-  services have an adapter. `PI_SIMULATOR` only controls the fake sensor values.
+- Set `FACILITIES_URL` and `CALENDAR_URL` to use the web services (`webservices/`). Without them, rooms and bookings
+  are **invented, even without `PI_SIMULATOR=1`**. `PI_SIMULATOR` only controls the fake sensor values.
+- Rooms are never deleted by a sync: after switching from demo rooms to the real service, use an empty database.
+- The calendar is read from 7 days back to 15 days ahead, every `SYNC_INTERVAL_S`; facilities every 15 minutes.
 - A sensor message for a room the Pi does not know is rejected.
 - Only one service may use the broker at a time: both would connect as `roomrank-pi` and disconnect each other.
 
@@ -66,7 +69,7 @@ With the demo server running (`PI_SIMULATOR=1`):
 
 ```
 curl 'http://localhost:8000/api/v1/ranking'
-curl 'http://localhost:8000/api/v1/ranking?facility=projector&minSeats=20&slotMinutes=90'
+curl 'http://localhost:8000/api/v1/ranking?facility=videoprojector&minSeats=20&slotMinutes=90'
 curl 'http://localhost:8000/api/v1/ranking?compare=temperature:airQuality:3&profile=temperature:18,19,21,23'
 ```
 
@@ -96,10 +99,10 @@ if a change needs an arrow that is not in the list, change the design first, not
 | Done and tested | Still to do (issue) |
 |---|---|
 | scoring: compliance, AHP, aggregate, free-slot search | measure the ranking on the Pi (#20, NFR1) |
-| ingest with validation and ack-after-commit | MQTT in Docker Compose (broker service) |
+| ingest with validation and ack-after-commit | broker accounts (#20) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
 | MQTT subscriber for Misael's node messages, tested with a real broker (#1) | auth (#45) |
-| sync service and scheduler, simulator that keeps pushing | real facilities and calendar adapters (after #2) |
+| sync service and scheduler, adapters for both web services, simulator that keeps pushing | end-to-end run on the Pi (`docs/components/pi/hardware-test.md`) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
 | API 1 routes, contract test, OpenAPI validity, CI workflow | frontend CI and end-to-end smoke test (#36) |

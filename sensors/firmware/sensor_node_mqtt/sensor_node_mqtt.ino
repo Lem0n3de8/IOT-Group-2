@@ -17,7 +17,7 @@
 // #define Environment Environment_I2C
 
 // ================== SETTINGS: CHANGE THESE ==================
-#define ROOM_ID "room-a"                       // must match a room id on the Pi
+#define ROOM_ID "Room_1"                       // must match a room id on the Pi
 IPAddress BROKER_IP(192, 168, 1, 100);         // <-- the Pi's IP address (on the Pi: hostname -I)
 const int BROKER_PORT = 1883;
 byte MAC[] = { 0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0x01 };  // unique per node: change the last byte per room

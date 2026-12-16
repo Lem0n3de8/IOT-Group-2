@@ -6,15 +6,16 @@ from datetime import UTC, datetime, timedelta
 from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Room
 from app.ports.sources import IncomingMessage
 
+# Same ids, seats and facility names as the first three rooms of the facilities service (Comm. C).
 ROOMS = [
-    Room("room-a", "Room A", 24, accessible=True),
-    Room("room-b", "Room B", 12),
-    Room("room-c", "Room C", 40),
+    Room("Room_1", "Room_1", 62, accessible=True),
+    Room("Room_2", "Room_2", 23),
+    Room("Room_3", "Room_3", 30),
 ]
 FACILITIES = {
-    "room-a": [Facility("projector", 1), Facility("chair", 24)],
-    "room-b": [Facility("chair", 12), Facility("whiteboard", 1)],
-    "room-c": [Facility("projector", 1), Facility("chair", 40), Facility("microphone", 1)],
+    "Room_1": [Facility("videoprojector", 1)],
+    "Room_2": [Facility("computers", 20), Facility("robots_for_training", 10), Facility("videoprojector", 1)],
+    "Room_3": [Facility("computers", 10), Facility("videoprojector", 1)],
 }
 
 
@@ -26,22 +27,22 @@ class SimulatedFacilities:
 
 
 class SimulatedCalendar:
-    """Stands in for the calendar web service (Comm. D): a lecture every weekday morning in Room C."""
+    """Stands in for the calendar web service (Comm. D): a lecture every weekday morning in Room_3."""
 
     def fetch(self, start: datetime, end: datetime) -> list[CalendarEvent]:
         events, day = [], start.replace(hour=0, minute=0, second=0, microsecond=0)
         while day < end:
             if day.weekday() < 5:
-                events.append(CalendarEvent("room-c", day.replace(hour=9), day.replace(hour=11)))
+                events.append(CalendarEvent("Room_3", day.replace(hour=9), day.replace(hour=11)))
             day += timedelta(days=1)
         return events
 
 
-def sensor_messages(now: datetime | None = None) -> list[IncomingMessage]:
+def sensor_messages(now: datetime | None = None, room_ids: list[str] | None = None) -> list[IncomingMessage]:
     """One round of plausible readings for every room, as a sensor node would push them (F1)."""
     now = now or datetime.now(UTC)
     out = []
-    for i, room in enumerate(ROOMS):
+    for i, room_id in enumerate(room_ids if room_ids is not None else [r.id for r in ROOMS]):
         phase = now.timestamp() / 3600 + i
         values = {
             Quantity.TEMPERATURE: 20.5 + i + 1.5 * math.sin(phase),
@@ -51,5 +52,5 @@ def sensor_messages(now: datetime | None = None) -> list[IncomingMessage]:
             Quantity.LIGHT: 350 + 80 * i,
             Quantity.AIR_QUALITY: 180 + 40 * i + 20 * math.sin(phase),
         }
-        out += [IncomingMessage(room.id, q.value, now, round(v, 1), UNITS[q]) for q, v in values.items()]
+        out += [IncomingMessage(room_id, q.value, now, round(v, 1), UNITS[q]) for q, v in values.items()]
     return out

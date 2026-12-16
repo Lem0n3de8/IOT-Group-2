@@ -12,7 +12,7 @@
 // #define Environment Environment_I2C
 
 // ================== SETTINGS ==================
-#define ROOM_ID "room-a"                     // must match a room id on the Pi
+#define ROOM_ID "Room_1"                     // must match a room id on the Pi
 const unsigned long SEND_INTERVAL = 5000;    // ms between messages
 const unsigned long AIR_WARMUP    = 120000;  // air quality heater needs about 2 min
 const int SOUND_LOUD = 500;                  // peak-to-peak value that counts as 100 %

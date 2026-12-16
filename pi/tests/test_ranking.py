@@ -36,7 +36,10 @@ class World:
         self.readings, self.rooms = MemoryReadingRepository(), MemoryRoomRepository()
         self._rooms, self._facilities = {}, {}
         monitoring = MonitoringService(self.readings, Settings(), clock=lambda: NOW)
-        self.service = RankingService(self.rooms, monitoring, Criteria(quantities), clock=lambda: NOW)
+        self.calendar_read = True
+        self.service = RankingService(
+            self.rooms, monitoring, Criteria(quantities), clock=lambda: NOW, calendar_read=lambda: self.calendar_read
+        )
 
     def room(self, room_id, values=None, *, capacity=20, accessible=False, facilities=(), age=timedelta(0)):
         self._rooms[room_id] = Room(room_id, room_id.title(), capacity, accessible)
@@ -228,3 +231,19 @@ def test_a_default_window_near_the_calendar_horizon_is_shortened():
     world.room("a")
     start = NOW + timedelta(days=13)
     assert world.rank(start=start).rooms[0].free_slot == (start, start + HOUR)
+
+
+def test_no_room_is_called_free_while_the_calendar_was_never_read():
+    world = World()
+    world.room("a")
+    world.calendar_read = False
+    result = world.rank()
+    assert result.rooms == () and result.empty_reason == "calendar_unknown"
+
+
+def test_bookings_kept_from_before_a_restart_still_count():
+    world = World()
+    world.room("a")
+    world.busy("a", NOW + HOUR, NOW + 2 * HOUR)  # stored by an earlier run
+    world.calendar_read = False
+    assert ids(world.rank()) == ["a"]

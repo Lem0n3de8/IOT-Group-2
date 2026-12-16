@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
@@ -94,8 +95,10 @@ class RankingService:
         criteria: CriteriaService,
         clock=lambda: datetime.now(UTC),
         calendar_days: int = 14,
+        calendar_read: Callable[[], bool] = lambda: True,  # has the calendar source answered since start-up?
     ) -> None:
         self._rooms, self._monitoring, self._criteria = rooms, monitoring, criteria
+        self._calendar_read = calendar_read
         self._clock, self._calendar_days = clock, calendar_days
 
     def rank(self, request: RankingRequest) -> Ranking:
@@ -105,6 +108,8 @@ class RankingService:
         weights, ratio = self._weights(criteria, request.comparisons)
 
         rooms = self._rooms.rooms()
+        if rooms and not self._calendar_known(rooms, now):
+            return Ranking(now, weights, ratio, (), "calendar_unknown")
         removed: Counter[str] = Counter()
         scores = []
         for room in rooms:
@@ -122,6 +127,13 @@ class RankingService:
         if not scores:
             reason = max(FILTERS, key=lambda f: removed[f]) if rooms else "no_rooms"
         return Ranking(now, weights, ratio, self._order(scores), reason)
+
+    def _calendar_known(self, rooms: list[Room], now: datetime) -> bool:
+        """Without a single booking ever read, an empty calendar means "unknown", not "free"."""
+        if self._calendar_read():
+            return True
+        week, ahead = timedelta(days=7), timedelta(days=self._calendar_days)
+        return any(self._rooms.events(room.id, now - week, now + ahead) for room in rooms)
 
     def _window(self, request: RankingRequest, now: datetime) -> tuple[datetime, datetime]:
         horizon = now + timedelta(days=self._calendar_days)  # beyond it every room would look free

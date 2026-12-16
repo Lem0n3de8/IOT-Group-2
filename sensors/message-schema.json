@@ -9,8 +9,8 @@
   "properties": {
     "roomId": {
       "type": "string",
-      "pattern": "^[a-z0-9-]+$",
-      "description": "Room id as known by the Pi (for example room-a). Must match the topic."
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Room id as known by the Pi (for example Room_1). Must match the topic."
     },
     "seq": {
       "type": "integer",

@@ -7,6 +7,7 @@
 The Raspberry Pi is the central node (zone 3 in the [project brief](../../project-brief.md)). All data flows
 through it and all clients talk to it. It ingests sensor data, syncs facilities and calendar, stores everything,
 scores and ranks rooms, and serves both REST APIs. Hardware and limits: [hardware.md](hardware.md).
+Test on the real devices: [hardware-test.md](hardware-test.md).
 
 | Area | Description | Brief |
 |---|---|---|
@@ -21,7 +22,7 @@ scores and ranks rooms, and serves both REST APIs. Hardware and limits: [hardwar
 | With | Interface | Contract |
 |---|---|---|
 | Misael (sensors) | Comm. B (MQTT) | [`sensors/message-schema.json`](../../../sensors/message-schema.json) |
-| Christopher (web services) | Comm. C and D | Payloads, after decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) |
+| Christopher (web services) | Comm. C and D | REST/JSON over HTTP, pulled by the Pi (decision D22) |
 | Daniel (criteria and model) | Criteria and profile file | [`ml/criteria.schema.json`](../../../ml/criteria.schema.json); model hand-off after [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) |
 | Charis and Grégoire (UIs) | Comm. E | [`pi/openapi.yaml`](../../../pi/openapi.yaml) (draft) |
 

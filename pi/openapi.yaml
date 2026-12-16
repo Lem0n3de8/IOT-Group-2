@@ -221,7 +221,7 @@ paths:
       parameters:
         - name: facility
           in: query
-          description: Required facility type, repeatable. Use `type:minQuantity` to require a quantity, for example `projector` or `chair:10`.
+          description: Required facility type, repeatable. Use `type:minQuantity` to require a quantity, for example `videoprojector` or `computers:10`.
           schema: { type: array, items: { type: string } }
           style: form
           explode: true
@@ -317,7 +317,7 @@ components:
       name: roomId
       in: path
       required: true
-      schema: { type: string, example: room-a }
+      schema: { type: string, example: Room_1 }
     From:
       name: from
       in: query
@@ -364,15 +364,15 @@ components:
       type: object
       required: [id, name, capacity]
       properties:
-        id: { type: string, example: room-a }
-        name: { type: string, example: Room A }
+        id: { type: string, example: Room_1 }
+        name: { type: string, example: Room_1 }
         capacity: { type: integer, example: 24 }
         accessible: { type: boolean }
     Facility:
       type: object
       required: [type, quantity]
       properties:
-        type: { type: string, example: projector }
+        type: { type: string, example: videoprojector }
         quantity: { type: integer, example: 1 }
     Reading:
       type: object
@@ -510,7 +510,7 @@ components:
         emptyReason:
           type: string
           nullable: true
-          enum: [facility, seats, accessible, calendar, no_rooms, null]
+          enum: [facility, seats, accessible, calendar, no_rooms, calendar_unknown, null]
           description: |
-            Null unless `rooms` is empty: then the filter that removed the most rooms, or `no_rooms` when no room is
-            known yet.
+            Null unless `rooms` is empty: then the filter that removed the most rooms, `no_rooms` when no room is
+            known yet, or `calendar_unknown` when the bookings have never been read (no room can be called free).

@@ -27,7 +27,8 @@ on a laptop, a row costs about **122 bytes** including indexes, so:
 | 3 | about 38 MB | about 2.1 GB |
 
 This fits a microSD card for the length of the project, but it grows without bound and every value is its own commit.
-The retention rule is decided in [#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65).
+Retention (decision D23, [#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65)): raw readings for 30 days, then hourly minimum, mean and
+maximum. **Not implemented yet.**
 
 Query rule: never sort or aggregate a room's whole history for "the latest value". The latest-reading queries do one
 index lookup per sensor (about 10 ms with one week of data, against about 390 ms for the first version).
