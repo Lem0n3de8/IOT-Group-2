@@ -89,6 +89,6 @@ def test_the_api_runs_on_postgres_end_to_end(db):
 
     client = TestClient(create_app(Settings(simulator=True, database_url=URL)))
     assert client.get("/health").json()["status"] == "ok"
-    assert {r["id"] for r in client.get("/api/v1/rooms").json()} == {"room-a", "room-b", "room-c"}
-    latest = client.get("/api/v1/rooms/room-a/readings/latest").json()
+    assert {r["id"] for r in client.get("/api/v1/rooms").json()} == {"Room_1", "Room_2", "Room_3"}
+    latest = client.get("/api/v1/rooms/Room_1/readings/latest").json()
     assert any(x["quantity"] == "temperature" for x in latest)

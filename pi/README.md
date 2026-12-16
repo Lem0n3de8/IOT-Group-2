@@ -55,8 +55,10 @@ pip-audit .                              # known vulnerabilities in dependencies
 ## Things that surprise
 
 - Run **one worker** only (no `--workers 2`): the MQTT subscriber and the periodic jobs run inside the service.
-- Rooms, facilities and calendar events come from a **built-in mock even without `PI_SIMULATOR=1`**, until the web
-  services have an adapter. `PI_SIMULATOR` only controls the fake sensor values.
+- Set `FACILITIES_URL` and `CALENDAR_URL` to use the web services (`webservices/`). Without them, rooms and bookings
+  are **invented, even without `PI_SIMULATOR=1`**. `PI_SIMULATOR` only controls the fake sensor values.
+- Rooms are never deleted by a sync: after switching from demo rooms to the real service, use an empty database.
+- The calendar is read from 7 days back to 15 days ahead, every `SYNC_INTERVAL_S`; facilities every 15 minutes.
 - A sensor message for a room the Pi does not know is rejected.
 - Only one service may use the broker at a time: both would connect as `roomrank-pi` and disconnect each other.
 
@@ -66,7 +68,7 @@ With the demo server running (`PI_SIMULATOR=1`):
 
 ```
 curl 'http://localhost:8000/api/v1/ranking'
-curl 'http://localhost:8000/api/v1/ranking?facility=projector&minSeats=20&slotMinutes=90'
+curl 'http://localhost:8000/api/v1/ranking?facility=videoprojector&minSeats=20&slotMinutes=90'
 curl 'http://localhost:8000/api/v1/ranking?compare=temperature:airQuality:3&profile=temperature:18,19,21,23'
 ```
 
@@ -99,7 +101,7 @@ if a change needs an arrow that is not in the list, change the design first, not
 | ingest with validation and ack-after-commit | MQTT in Docker Compose (broker service) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
 | MQTT subscriber for Misael's node messages, tested with a real broker (#1) | auth (#45) |
-| sync service and scheduler, simulator that keeps pushing | real facilities and calendar adapters (after #2) |
+| sync service and scheduler, adapters for both web services, simulator that keeps pushing | confirm the Comm. C and D contract (#2) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
 | API 1 routes, contract test, OpenAPI validity, CI workflow | frontend CI and end-to-end smoke test (#36) |

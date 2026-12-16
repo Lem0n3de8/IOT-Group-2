@@ -17,14 +17,14 @@ def make(readings=None):
 
 
 def msg(**kw):
-    base = dict(room_id="room-a", quantity="temperature", timestamp=NOW, value=21.0, unit="°C")
+    base = dict(room_id="Room_1", quantity="temperature", timestamp=NOW, value=21.0, unit="°C")
     return IncomingMessage(**{**base, **kw})
 
 
 def test_valid_message_is_stored_and_acknowledged():
     svc, repo = make()
     assert svc.accept(msg()).accepted
-    assert repo.latest("room-a")
+    assert repo.latest("Room_1")
 
 
 def test_invalid_messages_are_rejected_and_not_stored():
@@ -42,7 +42,7 @@ def test_invalid_messages_are_rejected_and_not_stored():
     ):
         ack = svc.accept(bad)
         assert not ack.accepted and ack.reason
-    assert repo.latest("room-a") == {}
+    assert repo.latest("Room_1") == {}
 
 
 def test_storage_failure_is_never_acknowledged():
@@ -59,20 +59,20 @@ def test_timestamps_are_normalised_to_utc():
     svc, repo = make()
     plus1 = timezone(timedelta(hours=1))
     svc.accept(msg(timestamp=datetime(2026, 12, 10, 10, 0, tzinfo=UTC).astimezone(plus1)))
-    assert next(iter(repo.latest("room-a").values())).timestamp.utcoffset() == timedelta(0)
+    assert next(iter(repo.latest("Room_1").values())).timestamp.utcoffset() == timedelta(0)
 
 
 def test_a_retried_message_is_stored_once():
     svc, repo = make()
     assert svc.accept(msg()).accepted and svc.accept(msg()).accepted
-    assert len(repo.between("room-a", None, NOW - timedelta(hours=1), NOW + timedelta(hours=1))) == 1
+    assert len(repo.between("Room_1", None, NOW - timedelta(hours=1), NOW + timedelta(hours=1))) == 1
 
 
 def test_the_unit_must_match_the_quantity():
     svc, repo = make()
     ack = svc.accept(msg(unit="%"))
     assert not ack.accepted and "unit" in ack.reason
-    assert repo.latest("room-a") == {}
+    assert repo.latest("Room_1") == {}
 
 
 def test_air_quality_is_an_index_up_to_1023_not_ppm():

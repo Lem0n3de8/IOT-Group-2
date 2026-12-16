@@ -17,7 +17,7 @@ from app.services.ingest_service import IngestService
 REPO = Path(__file__).resolve().parents[2]
 EXAMPLE = (REPO / "sensors" / "message-example.json").read_text()
 NOW = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
-TOPIC = "confortroom/room-a/sensors"
+TOPIC = "confortroom/Room_1/sensors"
 
 
 def message(**changes):
@@ -57,7 +57,7 @@ def test_the_example_in_the_sensors_folder_matches_its_schema():
 
 
 def test_one_node_message_becomes_one_message_per_quantity_with_units():
-    out = to_messages(parse(EXAMPLE.encode(), "room-a"), NOW)
+    out = to_messages(parse(EXAMPLE.encode(), "Room_1"), NOW)
     assert {m.quantity: m.value for m in out} == {
         "temperature": 21.4,
         "humidity": 45.0,
@@ -66,7 +66,7 @@ def test_one_node_message_becomes_one_message_per_quantity_with_units():
         "airQuality": 85.0,
         "pressure": 1013.2,
     }
-    assert all(m.unit == UNITS[Quantity(m.quantity)] and m.timestamp == NOW and m.room_id == "room-a" for m in out)
+    assert all(m.unit == UNITS[Quantity(m.quantity)] and m.timestamp == NOW and m.room_id == "Room_1" for m in out)
 
 
 def test_the_real_example_is_fully_accepted_by_the_pi():
@@ -74,7 +74,7 @@ def test_the_real_example_is_fully_accepted_by_the_pi():
     mqtt, readings = real_pipeline()
     acks = mqtt.on_message(TOPIC, EXAMPLE.encode())
     assert len(acks) == 6 and all(a.accepted for a in acks), [a.reason for a in acks if not a.accepted]
-    assert set(readings.latest("room-a")) == {
+    assert set(readings.latest("Room_1")) == {
         Quantity.TEMPERATURE,
         Quantity.HUMIDITY,
         Quantity.SOUND,
@@ -86,7 +86,7 @@ def test_the_real_example_is_fully_accepted_by_the_pi():
 
 
 def test_the_raw_sound_amplitude_travels_with_the_sound_reading():
-    out = to_messages(parse(payload(soundRaw=12), "room-a"), NOW)
+    out = to_messages(parse(payload(soundRaw=12), "Room_1"), NOW)
     assert next(m for m in out if m.quantity == "sound").raw == 12.0
 
 
@@ -123,24 +123,24 @@ def test_unusable_values_are_rejected(bad):
         (b"[1, 2]", "object"),
         (b"\xff\xfe", "JSON"),
         (b"x" * (MAX_PAYLOAD_BYTES + 1), "large"),
-        (json.dumps({"roomId": "room-b", "seq": 1}).encode(), "does not match"),
+        (json.dumps({"roomId": "Room_2", "seq": 1}).encode(), "does not match"),
         (payload(kind="boom"), "kind"),
     ],
 )
 def test_a_broken_envelope_is_rejected(raw, why):
     with pytest.raises(MessageRejected, match=why):
-        parse(raw, "room-a")
+        parse(raw, "Room_1")
 
 
 def test_lost_messages_and_reboots_are_noticed_from_seq():
     seqs = SeqTracker()
-    assert seqs.check("room-a", 1) is None and seqs.check("room-a", 2) is None
-    assert "2 message(s) lost" in seqs.check("room-a", 5)
-    assert "restarted" in seqs.check("room-a", 1)
-    assert "message(s) lost" in seqs.check("room-a", 10)
-    assert "backwards" in seqs.check("room-a", 7)
-    assert seqs.check("room-b", 40) is None  # a room is tracked on its own
-    assert seqs.check("room-a", "x") is None  # a bad seq never breaks anything
+    assert seqs.check("Room_1", 1) is None and seqs.check("Room_1", 2) is None
+    assert "2 message(s) lost" in seqs.check("Room_1", 5)
+    assert "restarted" in seqs.check("Room_1", 1)
+    assert "message(s) lost" in seqs.check("Room_1", 10)
+    assert "backwards" in seqs.check("Room_1", 7)
+    assert seqs.check("Room_2", 40) is None  # a room is tracked on its own
+    assert seqs.check("Room_1", "x") is None  # a bad seq never breaks anything
 
 
 def test_a_bad_message_is_logged_and_dropped_never_raised(caplog):
@@ -148,9 +148,9 @@ def test_a_bad_message_is_logged_and_dropped_never_raised(caplog):
     mqtt = adapter(handler)
     with caplog.at_level(logging.WARNING):
         assert mqtt.on_message(TOPIC, b"garbage") == []
-        assert mqtt.on_message("confortroom/room-a/other", b"{}") == []
+        assert mqtt.on_message("confortroom/Room_1/other", b"{}") == []
         assert mqtt.on_message("somewhere/else", b"{}") == []
-        assert mqtt.on_message("confortroom/room-b/sensors", payload()) == []  # roomId room-a on a room-b topic
+        assert mqtt.on_message("confortroom/Room_2/sensors", payload()) == []  # roomId Room_1 on a Room_2 topic
     assert handler.received == [] and mqtt.rejected == 2
     assert "rejected" in caplog.text and "unexpected topic" in caplog.text
 
@@ -158,8 +158,8 @@ def test_a_bad_message_is_logged_and_dropped_never_raised(caplog):
 def test_a_status_message_is_logged_not_stored(caplog):
     handler = Recorder()
     with caplog.at_level(logging.INFO):
-        assert adapter(handler).on_message("confortroom/room-a/status", b"offline") == []
-    assert handler.received == [] and "room-a is offline" in caplog.text
+        assert adapter(handler).on_message("confortroom/Room_1/status", b"offline") == []
+    assert handler.received == [] and "Room_1 is offline" in caplog.text
 
 
 def test_a_lost_message_is_reported_in_the_log(caplog):
@@ -188,11 +188,11 @@ def test_against_a_real_broker_a_published_message_reaches_the_database():
         pub = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="test-publisher")
         pub.connect(host, port)
         pub.loop_start()
-        pub.publish("confortroom-test/room-a/sensors", EXAMPLE, qos=1).wait_for_publish()
+        pub.publish("confortroom-test/Room_1/sensors", EXAMPLE, qos=1).wait_for_publish()
         deadline = time.time() + 10
-        while not readings.latest("room-a") and time.time() < deadline:
+        while not readings.latest("Room_1") and time.time() < deadline:
             time.sleep(0.1)
         pub.loop_stop()
-        assert readings.latest("room-a")[Quantity.TEMPERATURE].value == 21.4
+        assert readings.latest("Room_1")[Quantity.TEMPERATURE].value == 21.4
     finally:
         mqtt.stop()

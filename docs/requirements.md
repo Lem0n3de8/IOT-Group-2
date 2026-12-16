@@ -273,7 +273,7 @@ not yet verified on the Raspberry Pi with the real sensor node.
 | Requirement | Status | What is missing |
 |---|---|---|
 | FR1 collect and store | Done | End-to-end run with the real node and Pi |
-| FR2 facilities and calendar | Partial | Only a built-in mock source; no adapter for the real services |
+| FR2 facilities and calendar | Done | Contract to be confirmed ([#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2)); end-to-end run on the Pi |
 | FR3 gaps, FR18 stale flag | Done | |
 | FR4, FR5 profiles | Partial | Compliance, default and per-request profiles work; default thresholds are not yet verified |
 | FR6 Saaty weights, FR7 to FR10, FR12 ranking | Done | Slots are scored with current readings; method to be confirmed ([#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5), [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64)) |

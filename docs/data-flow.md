@@ -32,8 +32,8 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 | F9 | Grégoire | Pi | Roles, token rules | Rules written in the security document; Pi implements them | `docs/components/frontend-admin/security.md` | Once, then on change |
 
 Without hardware, the Pi's **simulator** feeds the ingest service with the same values and units (it does not go
-through the broker; `mosquitto_pub` with `sensors/message-example.json` tests that path). F2 and F3 are served by a
-**built-in mock today**, also when the simulator is off, until the web services have an adapter (decision D6).
+through the broker; `mosquitto_pub` with `sensors/message-example.json` tests that path). F2 and F3 come from the web
+services when `FACILITIES_URL` and `CALENDAR_URL` are set, and from a built-in mock otherwise (decision D6).
 
 ## 3. Failure behaviour
 
