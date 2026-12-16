@@ -510,7 +510,7 @@ components:
         emptyReason:
           type: string
           nullable: true
-          enum: [facility, seats, accessible, calendar, no_rooms, null]
+          enum: [facility, seats, accessible, calendar, no_rooms, calendar_unknown, null]
           description: |
-            Null unless `rooms` is empty: then the filter that removed the most rooms, or `no_rooms` when no room is
-            known yet.
+            Null unless `rooms` is empty: then the filter that removed the most rooms, `no_rooms` when no room is
+            known yet, or `calendar_unknown` when the bookings have never been read (no room can be called free).

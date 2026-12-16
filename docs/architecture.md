@@ -204,7 +204,7 @@ reading is flagged (process view: failure handling). All four views give the sam
 | History routes are open | Anyone on the network can read sensor history | One authentication hook is ready ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)); no personal data in any response (NFR5) |
 | The Pi has no real-time clock | On a network without internet access the clock can be wrong after a power loss, and so are all timestamps | Demo network must reach an NTP server, or the clock is set by hand before the demo |
 | Without the service addresses, facilities and calendar come from a built-in mock | Rankings would use invented rooms and lectures | Set both addresses for the demo; the Pi logs a warning otherwise |
-| The calendar service is unreachable before the first successful sync | Rooms look free although bookings are unknown | `/health` reports `degraded`; start the services before the Pi |
+| The calendar service is unreachable before the first successful sync | The ranking is empty (`calendar_unknown`) | `/health` reports `degraded`; the next sync recovers |
 | The facilities data has no accessibility flag | The accessible-room filter returns nothing with real data | Asked of the web services owner ([#24](https://github.com/Lem0n3de8/IOT-Group-2/issues/24)) |
 | One reading is one database connection and commit | Many small writes on a microSD card | Acceptable for the demo; batch per message if the measurements on the Pi require it |
 | Every requested slot is scored with the current readings | The order for a slot tomorrow says how the rooms are now, not how they will be | Say so in the UI; history or prediction is decision [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64) |

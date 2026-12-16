@@ -60,7 +60,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ingest = IngestService(readings, rooms, settings, gaps=gaps)
     criteria = CriteriaService(CriteriaFile(settings.criteria_file))  # fails fast on an invalid delivery
     monitoring = MonitoringService(readings, settings)
-    ranking = RankingService(rooms, monitoring, criteria, calendar_days=settings.calendar_days)
+    ranking = RankingService(
+        rooms,
+        monitoring,
+        criteria,
+        calendar_days=settings.calendar_days,
+        calendar_read=lambda: sync.calendar_ok_at is not None,
+    )
     container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria)
 
     if settings.simulator:  # demo data without hardware (decision D6)
