@@ -34,6 +34,7 @@ class Settings:
     stale_factor: float = 2.0
     intervals: dict[Quantity, int] = field(default_factory=lambda: dict(DEFAULT_INTERVALS))
     max_future_skew_s: int = 300  # reject readings stamped more than this in the future
+    retention_days: int = 30  # RETENTION_DAYS: raw readings older than this become hourly values; 0 keeps all
     max_raw_window_h: int = 24  # API: longer history needs bucketMinutes
     calendar_days: int = 14  # how far ahead a ranking may ask (the calendar is synced one day further)
     mqtt_host: str | None = None  # MQTT_HOST: set to enable the Comm. B subscriber (Mosquitto on the Pi: localhost)
@@ -75,6 +76,7 @@ class Settings:
             intervals={q: interval for q in Quantity},  # FR21: one knob here; per-sensor values come later
             criteria_file=Path(os.environ.get("CRITERIA_FILE", str(Settings.criteria_file))),
             gap_scan_interval_s=int(os.environ.get("GAP_SCAN_INTERVAL_S", "30")),
+            retention_days=int(os.environ.get("RETENTION_DAYS", "30")),
             sync_interval_s=int(os.environ.get("SYNC_INTERVAL_S", "300")),
             simulator_interval_s=int(os.environ.get("SIMULATOR_INTERVAL_S", "60")),
         )

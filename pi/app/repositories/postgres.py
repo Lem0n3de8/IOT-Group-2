@@ -85,15 +85,48 @@ class PostgresReadingRepository:
         return [SensorSeen(room, Quantity(q), _utc(ts)) for room, q, ts in rows]
 
     def between(self, room_id: str, quantity: Quantity | None, start: datetime, end: datetime) -> list[Reading]:
-        sql = """SELECT s.quantity, r.ts, r.value FROM reading r JOIN sensor s ON s.id = r.sensor_id
-                 WHERE s.room_id = %s AND r.ts BETWEEN %s AND %s"""
-        args: list = [room_id, _utc(start), _utc(end)]
+        # Raw readings, and hourly means where the raw ones are gone (compact).
+        sql = """SELECT s.quantity, r.ts, r.value FROM sensor s JOIN LATERAL (
+                     SELECT ts, value FROM reading WHERE sensor_id = s.id AND ts BETWEEN %(start)s AND %(end)s
+                     UNION ALL
+                     SELECT hour, mean_value FROM reading_hourly
+                     WHERE sensor_id = s.id AND hour BETWEEN %(start)s AND %(end)s
+                 ) r ON true
+                 WHERE s.room_id = %(room)s"""
+        args = {"room": room_id, "start": _utc(start), "end": _utc(end)}
         if quantity is not None:
-            sql += " AND s.quantity = %s"
-            args.append(quantity.value)
+            sql += " AND s.quantity = %(quantity)s"
+            args["quantity"] = quantity.value
         with self._db.connect() as conn:
             rows = conn.execute(sql + " ORDER BY r.ts", args).fetchall()
         return [Reading(room_id, Quantity(q), _utc(ts), value) for q, ts, value in rows]
+
+    def compact(self, before: datetime) -> int:
+        # One statement, so a reading is either still raw or already in its hour, never both or neither.
+        with self._db.connect() as conn:
+            row = conn.execute(
+                """WITH newest AS (
+                       SELECT s.id, r.ts FROM sensor s
+                       CROSS JOIN LATERAL (SELECT ts FROM reading WHERE sensor_id = s.id ORDER BY ts DESC LIMIT 1) r
+                   ), gone AS (
+                       DELETE FROM reading r USING newest n
+                       WHERE r.sensor_id = n.id AND r.ts < %s AND r.ts < n.ts
+                       RETURNING r.sensor_id, r.ts, r.value
+                   ), stored AS (
+                       INSERT INTO reading_hourly AS h (sensor_id, hour, min_value, mean_value, max_value, samples)
+                       SELECT sensor_id, date_trunc('hour', ts), min(value), avg(value), max(value), count(*)
+                       FROM gone GROUP BY 1, 2
+                       ON CONFLICT (sensor_id, hour) DO UPDATE SET
+                           min_value = least(h.min_value, EXCLUDED.min_value),
+                           max_value = greatest(h.max_value, EXCLUDED.max_value),
+                           mean_value = (h.mean_value * h.samples + EXCLUDED.mean_value * EXCLUDED.samples)
+                                        / (h.samples + EXCLUDED.samples),
+                           samples = h.samples + EXCLUDED.samples
+                   )
+                   SELECT count(*) FROM gone""",
+                (_utc(before),),
+            ).fetchone()
+        return row[0]
 
 
 class PostgresRoomRepository:

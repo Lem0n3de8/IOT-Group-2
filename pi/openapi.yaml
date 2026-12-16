@@ -89,6 +89,8 @@ paths:
             Average values into buckets of this many minutes (for plots). Raw values when omitted.
             Raw values are limited to a window of 24 hours; a longer window requires `bucketMinutes` and answers
             `400` otherwise. The maximum window is 366 days.
+            Readings older than the retention period (30 days) come as one mean per hour, stamped with the start of
+            the hour.
           schema: { type: integer, minimum: 1, maximum: 1440 }
       responses:
         '200':

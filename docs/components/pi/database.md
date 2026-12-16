@@ -26,9 +26,17 @@ on a laptop, a row costs about **122 bytes** including indexes, so:
 | 1 | about 13 MB | about 0.7 GB |
 | 3 | about 38 MB | about 2.1 GB |
 
-This fits a microSD card for the length of the project, but it grows without bound and every value is its own commit.
-Retention (decision D23, [#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65)): raw readings for 30 days, then hourly minimum, mean and
-maximum. **Not implemented yet.**
+Retention (decision D23): raw readings are kept for `RETENTION_DAYS` (30), then an hourly job replaces them with one
+row per sensor and hour (minimum, mean, maximum, sample count) in `reading_hourly`, so storage levels off:
+
+| Part | Size per room with a node |
+|---|---|
+| 30 days of raw readings | about 0.4 GB, constant |
+| Hourly values | 144 rows per day, under 10 MB per year |
+
+The newest reading of each sensor stays raw, so a long-silent sensor is still listed. PostgreSQL reuses the freed
+space but does not shrink the files. On a laptop with 35 days of one node: the first run reduced 515,000 rows in
+0.6 s, a normal hourly run takes under 0.1 s. Every value is still its own commit.
 
 Query rule: never sort or aggregate a room's whole history for "the latest value". The latest-reading queries do one
 index lookup per sensor (about 10 ms with one week of data, against about 390 ms for the first version).

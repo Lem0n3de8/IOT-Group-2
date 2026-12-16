@@ -199,3 +199,43 @@ def test_an_event_that_ended_before_the_synced_window_is_not_duplicated(repos):
     for _ in range(3):
         rooms.replace_events([lecture], window_start, window_start + timedelta(days=1))
     assert rooms.events("room-a", T0, T0 + timedelta(days=1)) == [lecture]
+
+
+def add(readings, minutes, value, quantity=Quantity.TEMPERATURE):
+    readings.add(Reading("room-a", quantity, T0 + timedelta(minutes=minutes), value))
+
+
+def history(readings, quantity=Quantity.TEMPERATURE):
+    rows = readings.between("room-a", quantity, T0 - timedelta(days=1), T0 + timedelta(days=1))
+    return [(r.timestamp, r.value) for r in rows]
+
+
+def test_old_readings_become_one_mean_per_hour(repos):
+    readings, _ = repos
+    for minutes, value in ((0, 10.0), (20, 20.0), (40, 30.0), (60, 40.0), (130, 50.0)):
+        add(readings, minutes, value)
+    assert readings.compact(T0 + timedelta(hours=2)) == 4
+    assert history(readings) == [(T0, 20.0), (T0 + timedelta(hours=1), 40.0), (T0 + timedelta(minutes=130), 50.0)]
+    assert readings.compact(T0 + timedelta(hours=2)) == 0 and len(history(readings)) == 3
+
+
+def test_the_newest_reading_of_a_sensor_is_never_compacted(repos):
+    """A sensor silent for longer than the retention must still be listed, with the time it was last heard."""
+    readings, _ = repos
+    add(readings, 0, 10.0)
+    add(readings, 30, 20.0)
+    add(readings, 45, 500.0, Quantity.CO2)
+    assert readings.compact(T0 + timedelta(days=40)) == 1
+    assert readings.latest("room-a")[Quantity.TEMPERATURE].value == 20.0
+    assert [s.quantity for s in readings.last_seen()] == [Quantity.CO2, Quantity.TEMPERATURE]
+    assert history(readings) == [(T0, 10.0), (T0 + timedelta(minutes=30), 20.0)]
+
+
+def test_an_hour_compacted_in_two_runs_keeps_the_right_mean(repos):
+    readings, _ = repos
+    for minutes, value in ((0, 10.0), (10, 20.0), (20, 90.0)):
+        add(readings, minutes, value)
+    assert readings.compact(T0 + timedelta(hours=1)) == 2  # the newest (90) stays raw
+    add(readings, 200, 1.0)
+    assert readings.compact(T0 + timedelta(hours=1)) == 1
+    assert history(readings) == [(T0, 40.0), (T0 + timedelta(minutes=200), 1.0)]

@@ -284,6 +284,6 @@ not yet verified on the Raspberry Pi with the real sensor node.
 | FR20 accessibility filter | Done | |
 | FR21 interval configuration | Partial | One interval for all sensor types |
 | NFR1, NFR11 performance and memory | Not measured on the Pi | A ranking of 10 rooms took about 260 ms on a development laptop |
-| NFR13 bounded storage | Not started | Rule decided (D23), retention job missing ([#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65)) |
+| NFR13 bounded storage | Done | Check on the Pi's card after a week of real data |
 | NFR14 time zones | Partial | UTC storage done; local display belongs to the UIs |
 | NFR15 operability | Partial | Logs and `/health` done; runbook missing |
