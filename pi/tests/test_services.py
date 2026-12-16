@@ -78,3 +78,21 @@ def test_the_sync_also_reads_the_last_week_for_api_1():
 
     SyncService(MemoryRoomRepository(), SimulatedFacilities(), Calendar(), clock=lambda: now, window_days=15).sync()
     assert asked == [(now - timedelta(days=7), now + timedelta(days=15))]
+
+
+def test_retention_cuts_at_a_whole_hour_and_can_be_switched_off():
+    from datetime import UTC, datetime
+
+    from app.services.retention_service import RetentionService
+
+    asked = []
+
+    class Readings:
+        def compact(self, before):
+            asked.append(before)
+            return 3
+
+    now = datetime(2026, 12, 16, 12, 34, 56, tzinfo=UTC)
+    assert RetentionService(Readings(), days=30, clock=lambda: now).run() == 3
+    assert asked == [datetime(2026, 11, 16, 12, tzinfo=UTC)]
+    assert RetentionService(Readings(), days=0, clock=lambda: now).run() == 0 and len(asked) == 1

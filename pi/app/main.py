@@ -26,6 +26,7 @@ from app.services.gap_service import GapService
 from app.services.ingest_service import IngestService
 from app.services.monitoring_service import MonitoringService
 from app.services.ranking_service import RankingService
+from app.services.retention_service import RetentionService
 from app.services.sync_service import SyncService
 
 
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     sync = SyncService(rooms, *sources(settings), window_days=settings.calendar_days + 1)
     gaps = GapService(readings, gap_repo, settings)
     ingest = IngestService(readings, rooms, settings, gaps=gaps)
+    retention = RetentionService(readings, settings.retention_days)
     criteria = CriteriaService(CriteriaFile(settings.criteria_file))  # fails fast on an invalid delivery
     monitoring = MonitoringService(readings, settings)
     ranking = RankingService(
@@ -94,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         jobs = [
             asyncio.create_task(every(settings.gap_scan_interval_s, gaps.scan, "gap-scan")),
             asyncio.create_task(every(settings.sync_interval_s, sync.sync, "sync")),
+            asyncio.create_task(every(3600, retention.run, "retention")),
             asyncio.create_task(every(settings.criteria_reload_interval_s, criteria.reload_if_changed, "criteria")),
         ]
         if settings.simulator:  # keep the demo alive: a simulated node pushes a round every interval

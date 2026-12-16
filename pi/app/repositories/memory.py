@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from threading import Lock
 
 from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen
 
@@ -9,15 +10,18 @@ from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, 
 class MemoryReadingRepository:
     def __init__(self) -> None:
         self._rows: list[Reading] = []
+        self._hourly: dict[tuple[str, Quantity, datetime], tuple[float, float, float, int]] = {}  # min, mean, max, n
+        self._lock = Lock()  # compact() replaces the list while the sensor thread appends
 
     def add(self, reading: Reading) -> None:
         reading = replace(reading, timestamp=reading.timestamp.astimezone(UTC))  # as PostgreSQL returns it
         # Same key as the database (sensor, timestamp): a retried message is stored once.
-        if not any(
-            r.room_id == reading.room_id and r.quantity == reading.quantity and r.timestamp == reading.timestamp
-            for r in self._rows
-        ):
-            self._rows.append(reading)
+        with self._lock:
+            if not any(
+                r.room_id == reading.room_id and r.quantity == reading.quantity and r.timestamp == reading.timestamp
+                for r in self._rows
+            ):
+                self._rows.append(reading)
 
     def latest(self, room_id: str) -> dict[Quantity, Reading]:
         out: dict[Quantity, Reading] = {}
@@ -37,14 +41,30 @@ class MemoryReadingRepository:
         ]
 
     def between(self, room_id, quantity, start: datetime, end: datetime) -> list[Reading]:
+        hourly = [Reading(room, q, hour, v[1]) for (room, q, hour), v in list(self._hourly.items())]
         return sorted(
             (
                 r
-                for r in self._rows
+                for r in self._rows + hourly
                 if r.room_id == room_id and (quantity is None or r.quantity == quantity) and start <= r.timestamp <= end
             ),
             key=lambda r: r.timestamp,
         )
+
+    def compact(self, before: datetime) -> int:
+        with self._lock:
+            newest = {(s.room_id, s.quantity): s.last_seen for s in self.last_seen()}
+            keep, removed = [], 0
+            for r in self._rows:
+                if r.timestamp >= before or r.timestamp >= newest[(r.room_id, r.quantity)]:
+                    keep.append(r)
+                    continue
+                key = (r.room_id, r.quantity, r.timestamp.replace(minute=0, second=0, microsecond=0))
+                low, mean, high, n = self._hourly.get(key, (r.value, 0.0, r.value, 0))
+                self._hourly[key] = (min(low, r.value), (mean * n + r.value) / (n + 1), max(high, r.value), n + 1)
+                removed += 1
+            self._rows = keep
+        return removed
 
 
 class MemoryRoomRepository:
