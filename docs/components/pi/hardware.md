@@ -10,7 +10,7 @@ Hardware, operating system and the limits they impose on the Pi service. Compone
 | RAM | 4 GB |
 | Storage | 64 GB microSD |
 | OS | Raspberry Pi OS Lite (64-bit), Debian 13 "Trixie" (headless, no GUI); Docker needs the 64-bit image |
-| Access | SSH only (headless), public-key login only; remote access over Tailscale |
+| Access | SSH only (headless), public-key login only; remote access over Tailscale ([access.md](access.md)) |
 | Network | Ethernet to the same network as the Arduino; address not yet assigned |
 | Connection to Arduino | MQTT over Ethernet (USB serial as fallback) |
 | Software | Mosquitto broker, PostgreSQL, the RoomRank service (Python 3.11+) |
@@ -29,8 +29,8 @@ OS customisation settings:
 | SSH | enabled, "Allow public-key authentication only" |
 | Wi-Fi | not recorded (a member's home network) |
 
-To get SSH access, send your **public** key (`~/.ssh/id_ed25519.pub`, never the private key) to the Pi admin, who
-appends it to `~/.ssh/authorized_keys` on the Pi. Removing that line removes your access.
+The Pi is on Tailscale, so every team member can reach it from anywhere. How to get access (Tailscale invite,
+creating an SSH key and sending the public key to Misael): [access.md](access.md).
 
 After the first boot:
 
@@ -42,7 +42,7 @@ sudo tailscale up                                     # open the printed link to
 sudo usermod -aG dialout iot-pi                       # USB serial to the Arduino (fallback link) without sudo
 ```
 
-Plain `tailscale up` (not `--ssh`) keeps login on the SSH keys, so the Pi is still reachable on the LAN if Tailscale
+Then disable key expiry for the Pi in the Tailscale admin console. Plain `tailscale up` (not `--ssh`) keeps login on the SSH keys, so the Pi is still reachable on the LAN if Tailscale
 is down.
 
 ## Constraints from the hardware

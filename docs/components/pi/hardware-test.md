@@ -48,5 +48,5 @@ Also note how warm or loud the room was compared with what the sensors said; it 
 
 ## Remote access
 
-If you want the team to reach the Pi from outside, use a private network such as Tailscale. Do not forward SSH,
+The team reaches the Pi over Tailscale: [access.md](access.md). Do not forward SSH,
 port 8000 or port 1883 from the home router: the broker accepts anyone and the history routes have no login.
