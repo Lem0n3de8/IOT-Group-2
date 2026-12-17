@@ -8,12 +8,42 @@ Hardware, operating system and the limits they impose on the Pi service. Compone
 |---|---|
 | Model | Raspberry Pi 4 Model B |
 | RAM | 4 GB |
-| Storage | microSD, size not yet recorded |
-| OS | Raspberry Pi OS Lite (headless, no GUI); Docker needs the 64-bit image |
-| Access | SSH only (headless) |
+| Storage | 64 GB microSD |
+| OS | Raspberry Pi OS Lite (64-bit), Debian 13 "Trixie" (headless, no GUI); Docker needs the 64-bit image |
+| Access | SSH only (headless), public-key login only; remote access over Tailscale |
 | Network | Ethernet to the same network as the Arduino; address not yet assigned |
 | Connection to Arduino | MQTT over Ethernet (USB serial as fallback) |
 | Software | Mosquitto broker, PostgreSQL, the RoomRank service (Python 3.11+) |
+
+## OS install settings
+
+Flashed with Raspberry Pi Imager (Device: Raspberry Pi 4, OS: Raspberry Pi OS Lite (64-bit)), with these
+OS customisation settings:
+
+| Setting | Value |
+|---|---|
+| Hostname | `iot-pi` (reach it as `iot-pi.local` on the LAN, `iot-pi` on the tailnet) |
+| Username | `iot-pi` |
+| Password | set, but never written in git; ask the Pi admin |
+| Keyboard layout | `de` |
+| SSH | enabled, "Allow public-key authentication only" |
+| Wi-Fi | not recorded (a member's home network) |
+
+To get SSH access, send your **public** key (`~/.ssh/id_ed25519.pub`, never the private key) to the Pi admin, who
+appends it to `~/.ssh/authorized_keys` on the Pi. Removing that line removes your access.
+
+After the first boot:
+
+```bash
+sudo apt update && sudo apt full-upgrade -y
+sudo rpi-eeprom-update -a && sudo reboot             # bootloader update
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up                                     # open the printed link to add the Pi to the tailnet
+sudo usermod -aG dialout iot-pi                       # USB serial to the Arduino (fallback link) without sudo
+```
+
+Plain `tailscale up` (not `--ssh`) keeps login on the SSH keys, so the Pi is still reachable on the LAN if Tailscale
+is down.
 
 ## Constraints from the hardware
 
