@@ -7,7 +7,7 @@
 The Raspberry Pi is the central node (zone 3 in the [project brief](../../project-brief.md)). All data flows
 through it and all clients talk to it. It ingests sensor data, syncs facilities and calendar, stores everything,
 scores and ranks rooms, and serves both REST APIs. Hardware and limits: [hardware.md](hardware.md).
-Test on the real devices: [hardware-test.md](hardware-test.md).
+Test on the real devices: [hardware-test.md](hardware-test.md). Team access over Tailscale and SSH: [access.md](access.md).
 
 | Area | Description | Brief |
 |---|---|---|
