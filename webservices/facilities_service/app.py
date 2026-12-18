@@ -27,6 +27,7 @@ def _room_out(rec: RoomRecord) -> Room:
         id=rec.room_id,
         name=rec.data.name or rec.room_id,
         capacity=rec.data.capacity,
+        accessible=rec.data.accessible,
         facilities=rec.data.facilities,
         version=rec.version,
         updated=to_rfc3339(rec.updated),
@@ -45,7 +46,7 @@ def create_app(store: FacilitiesStore, max_age: int | None = None) -> FastAPI:
         title="Comm C – Room Facilities API",
         version="1.0.0",
         description=(
-            "Web service publishing each room (name, seating capacity) and its facilities as "
+            "Web service publishing each room (name, seating capacity, accessibility) and its facilities as "
             "a list of {type, quantity} (video projector, computers, robots...). All timestamps "
             "are ISO 8601 UTC. Consumed by the Raspberry Pi with conditional "
             "GET (ETag/If-None-Match) and delta sync (`/changes?since=`). Read endpoints are "
@@ -61,8 +62,10 @@ def create_app(store: FacilitiesStore, max_age: int | None = None) -> FastAPI:
     @router.get("/rooms", response_model=RoomList,
                 responses={304: {"description": "Not modified since the given ETag"}})
     def list_rooms(response: Response,
+                   accessible: bool | None = Query(
+                       None, description="Only rooms whose `accessible` flag equals this value"),
                    if_none_match: str | None = Header(None, alias="If-None-Match")):
-        """All rooms with their facilities."""
+        """All rooms with their facilities, optionally only the (not) accessible ones."""
         version = store.version()
         etag = make_etag(version)
         headers = {"ETag": etag, "Cache-Control": cache_control,
@@ -70,7 +73,9 @@ def create_app(store: FacilitiesStore, max_age: int | None = None) -> FastAPI:
         if etag_matches(if_none_match, etag):
             return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
         response.headers.update(headers)
-        return RoomList(version=version, rooms=[_room_out(r) for r in store.list_rooms()])
+        records = [r for r in store.list_rooms()
+                   if accessible is None or r.data.accessible == accessible]
+        return RoomList(version=version, rooms=[_room_out(r) for r in records])
 
     @router.get("/rooms/{room_id}", response_model=Room,
                 responses={304: {"description": "Not modified"}, 404: {"description": "Unknown room"}})
@@ -121,7 +126,7 @@ def create_app(store: FacilitiesStore, max_age: int | None = None) -> FastAPI:
                 responses={201: {"description": "Room created"}, 401: {}, 403: {}})
     def put_room(room_id: str, body: RoomInput, response: Response,
                  _claims: dict = Depends(require_role(ROLE_FACILITY_ADMIN))):
-        """Create a room or replace its name, capacity and facilities (role `facility_admin`)."""
+        """Create a room or replace its name, capacity, accessibility and facilities (role `facility_admin`)."""
         rec, created = store.upsert(room_id, body)
         if created:
             response.status_code = status.HTTP_201_CREATED

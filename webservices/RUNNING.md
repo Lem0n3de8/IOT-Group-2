@@ -57,7 +57,7 @@ See `.env.example` for all variables.
 TOKEN=$(.venv/bin/python -m common.auth --sub admin --role facility_admin --role calendar_editor)
 curl -X PUT http://127.0.0.1:8001/api/v1/rooms/Room_1 \
      -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     -d '{"capacity": 64, "facilities": [{"type": "videoprojector", "quantity": 1}]}'
+     -d '{"capacity": 64, "accessible": true, "facilities": [{"type": "videoprojector", "quantity": 1}]}'
 curl -X POST http://127.0.0.1:8002/calendar/v3/calendars/Room_1/events \
      -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
      -d '{"start": {"dateTime": "2026-12-07T09:00:00Z"}, "end": {"dateTime": "2026-12-07T10:00:00Z"}}'

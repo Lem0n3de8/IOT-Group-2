@@ -90,7 +90,7 @@ class FacilitiesStore:
 
     # -- writes --------------------------------------------------------------
     def upsert(self, room_id: str, data: RoomInput) -> tuple[RoomRecord, bool]:
-        """Create or replace a room (name, capacity, facilities). Returns (record, created)."""
+        """Create or replace a room (name, capacity, accessible, facilities). Returns (record, created)."""
         with self._lock, self._conn:
             existing = self._conn.execute(
                 "SELECT deleted FROM rooms WHERE room_id=?", (room_id,)).fetchone()
