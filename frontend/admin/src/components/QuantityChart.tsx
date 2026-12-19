@@ -9,7 +9,8 @@ import * as echarts from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { useEffect, useRef } from 'react'
 import type { ReadingSeries, SensorGap } from '../api/client'
-import { formatDateTime, formatTime, formatValue, quantityLabel } from '../format'
+import { formatDateTime, formatTime, formatValue, quantityLabel, sameDay } from '../format'
+import { withBreaks } from '../series'
 
 // Only the parts of ECharts we use, to keep the bundle small.
 echarts.use([
@@ -30,9 +31,11 @@ interface Props {
   from: Date
   to: Date
   bucketMinutes: number
+  /** The sensor has stopped reporting: the last value is old, not current. */
+  stale: boolean
 }
 
-export function QuantityChart({ series, gaps, from, to, bucketMinutes }: Props) {
+export function QuantityChart({ series, gaps, from, to, bucketMinutes, stale }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<echarts.ECharts | null>(null)
 
@@ -65,6 +68,13 @@ export function QuantityChart({ series, gaps, from, to, bucketMinutes }: Props) 
           {last ? (
             <>
               <strong>{formatValue(last.value)}</strong> {series.unit}
+              {/* Without its time, an old value next to a stale sensor reads as current. */}
+              <span className={stale ? 'chart-when stale' : 'chart-when'}>
+                {stale ? 'last reading ' : ''}
+                {sameDay(last.timestamp, to)
+                  ? formatTime(last.timestamp)
+                  : formatDateTime(last.timestamp)}
+              </span>
             </>
           ) : (
             'no data in this period'
@@ -135,22 +145,4 @@ function buildOption(
       },
     ],
   }
-}
-
-/**
- * A line would otherwise join two points across missing data and suggest values nobody measured
- * (data-flow.md rule 5). Where consecutive points are further apart than 2.5 buckets, insert a null.
- */
-function withBreaks(series: ReadingSeries, bucketMinutes: number): [number, number | null][] {
-  const limit = 2.5 * bucketMinutes * 60 * 1000
-  const points: [number, number | null][] = []
-  let previous: number | undefined
-  for (const reading of series.readings) {
-    const time = new Date(reading.timestamp).getTime()
-    if (previous !== undefined && time - previous > limit)
-      points.push([(previous + time) / 2, null])
-    points.push([time, reading.value])
-    previous = time
-  }
-  return points
 }

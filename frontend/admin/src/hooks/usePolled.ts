@@ -26,7 +26,11 @@ export function usePolled<T>(
 
   useEffect(() => {
     const controller = new AbortController()
+    // A slow Pi must not pile up requests: skip a refresh while the previous one is still running.
+    let running = false
     const run = async () => {
+      if (running) return
+      running = true
       try {
         const data = await loadRef.current(controller.signal)
         setState({ key, data, updatedAt: new Date() })
@@ -37,6 +41,8 @@ export function usePolled<T>(
             ? { ...previous, error: messageOf(err) }
             : { key, error: messageOf(err) },
         )
+      } finally {
+        running = false
       }
     }
     run()

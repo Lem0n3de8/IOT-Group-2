@@ -48,6 +48,12 @@ UI2 runs on port 5174, so it can run next to UI1 (5173).
 | `npm run lint`                    | ESLint                                                           |
 | `npm run format` / `format:check` | Prettier                                                         |
 | `npm run gen:api`                 | Regenerate `src/api/schema.d.ts` after `pi/openapi.yaml` changes |
+| `npm test` / `test:watch`         | Unit tests (Vitest), once or on every change                     |
+
+The tests sit next to the code they test (`*.test.ts`) and need no Pi: the API is mocked. They cover the Luxembourg-time
+helpers (including both daylight-saving days), the line breaks for missing data, the API client (token header, error
+messages, which `401` ends a session) and the session rules of decision #7 (demo session on `501`, token in memory,
+logout on `401` and on expiry).
 
 ## Login
 
@@ -66,6 +72,7 @@ src/
   hooks/        usePolled: load and refresh data, keep the last good values on error
   components/   login page, dashboard, status table, charts, facilities and bookings
   format.ts     Luxembourg time, value rounding, quantity names
+  series.ts     prepares readings for the plots (breaks where data is missing)
   periods.ts    plot periods and their bucket sizes
 ```
 

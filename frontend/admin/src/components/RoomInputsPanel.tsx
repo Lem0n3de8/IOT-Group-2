@@ -1,5 +1,5 @@
 import { api } from '../api/client'
-import { formatDateTime, formatTime } from '../format'
+import { formatDateTime, formatEnd, startOfDay } from '../format'
 import { usePolled } from '../hooks/usePolled'
 
 const DAYS_AHEAD = 7
@@ -9,9 +9,9 @@ export function RoomInputsPanel({ roomId }: { roomId: string }) {
   const { data, error, loading } = usePolled(
     roomId,
     async (signal) => {
-      const from = new Date()
-      from.setHours(0, 0, 0, 0)
-      const to = new Date(from.getTime() + (DAYS_AHEAD + 1) * 24 * 3600 * 1000)
+      // Days are Luxembourg days, whatever the browser's time zone (NFR14).
+      const from = startOfDay(new Date())
+      const to = startOfDay(new Date(from.getTime() + (DAYS_AHEAD + 1.5) * 24 * 3600 * 1000))
       const [facilities, events] = await Promise.all([
         api.facilities(roomId, signal),
         api.events(roomId, from, to, signal),
@@ -59,7 +59,7 @@ export function RoomInputsPanel({ roomId }: { roomId: string }) {
               {data.events.map((e) => (
                 <li key={`${e.start}-${e.end}`}>
                   <span>{formatDateTime(e.start)}</span>
-                  <span className="muted">until {formatTime(e.end)}</span>
+                  <span className="muted">until {formatEnd(e.start, e.end)}</span>
                 </li>
               ))}
             </ul>

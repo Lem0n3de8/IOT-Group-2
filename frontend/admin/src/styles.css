@@ -370,6 +370,20 @@ select {
   font-size: 1.1rem;
 }
 
+.chart-when {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.chart-when.stale {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
 .chart {
   height: 200px;
   width: 100%;

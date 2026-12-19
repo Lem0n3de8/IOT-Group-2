@@ -28,6 +28,9 @@ export function Dashboard() {
   const rooms = overview.data?.rooms ?? []
   const roomId = chosenRoom ?? rooms[0]?.id
   const room = rooms.find((r) => r.id === roomId)
+  const staleQuantities = (overview.data?.statuses ?? [])
+    .filter((s) => s.roomId === roomId && s.stale)
+    .map((s) => s.quantity)
 
   return (
     <div className="page">
@@ -106,7 +109,7 @@ export function Dashboard() {
             </div>
           </div>
 
-          <ReadingsPanel roomId={room.id} periodId={periodId} />
+          <ReadingsPanel roomId={room.id} periodId={periodId} staleQuantities={staleQuantities} />
           <RoomInputsPanel roomId={room.id} />
         </>
       )}

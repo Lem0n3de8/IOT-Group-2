@@ -1,12 +1,19 @@
-import { api } from '../api/client'
+import { api, type Quantity } from '../api/client'
 import { quantityRank } from '../format'
 import { usePolled } from '../hooks/usePolled'
-import { QuantityChart } from './QuantityChart'
 import { PERIODS, type PeriodId } from '../periods'
+import { QuantityChart } from './QuantityChart'
 
 const REFRESH_MS = 60_000
 
-export function ReadingsPanel({ roomId, periodId }: { roomId: string; periodId: PeriodId }) {
+interface Props {
+  roomId: string
+  periodId: PeriodId
+  /** Quantities of this room whose sensor is stale right now (from the sensor status). */
+  staleQuantities: Quantity[]
+}
+
+export function ReadingsPanel({ roomId, periodId, staleQuantities }: Props) {
   const period = PERIODS.find((p) => p.id === periodId) ?? PERIODS[0]
 
   const { data, error, loading } = usePolled(
@@ -44,6 +51,7 @@ export function ReadingsPanel({ roomId, periodId }: { roomId: string; periodId: 
               from={data.from}
               to={data.to}
               bucketMinutes={period.bucketMinutes}
+              stale={staleQuantities.includes(s.quantity)}
             />
           ))}
         </div>
