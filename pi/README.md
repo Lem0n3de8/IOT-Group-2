@@ -62,7 +62,7 @@ pip-audit .                              # known vulnerabilities in dependencies
 
 - Run **one worker** only (no `--workers 2`): the MQTT subscriber and the periodic jobs run inside the service.
 - Set `FACILITIES_URL` and `CALENDAR_URL` to use the web services (`webservices/`). Without them, rooms and bookings
-  are **invented, even without `PI_SIMULATOR=1`**. `PI_SIMULATOR` only controls the fake sensor values.
+  are **invented, even without `PI_SIMULATOR=1`**. The Compose stack sets both. `PI_SIMULATOR` only controls the fake sensor values.
 - Rooms are never deleted by a sync: after switching from demo rooms to the real service, use an empty database.
 - The calendar is read from 7 days back to 15 days ahead, every `SYNC_INTERVAL_S`; facilities every 15 minutes.
 - A sensor message for a room the Pi does not know is rejected.
