@@ -29,6 +29,7 @@ Test on the real devices: [hardware-test.md](hardware-test.md). Team access over
 ## Code and design
 
 Layout, dependency rules and how to run: [`pi/README.md`](../../../pi/README.md). Database: [database.md](database.md).
+Running it on the Pi: [runbook.md](runbook.md).
 The rules are checked by `pi/tests/test_architecture.py`, so cohesion and coupling are tested, not just written.
 
 ## Decisions
