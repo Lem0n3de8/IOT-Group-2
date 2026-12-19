@@ -1,0 +1,54 @@
+@startuml 09-seq-sync-facilities-calendar
+hide footbox
+skinparam shadowing false
+skinparam sequence {
+ArrowColor black
+LifeLineBorderColor #888888
+LifeLineBackgroundColor white
+ParticipantBorderColor #888888
+ParticipantBackgroundColor #E8E7F2
+ActorBorderColor #888888
+}
+control "Sync\n(Raspberry Pi)" as Sync
+database "Pi DB" as DB
+boundary "Facilities service\n(Comm. C)" as Fac
+boundary "Calendar service\n(Comm. D)" as Cal
+
+== Comm. C, every 15 min ==
+Sync -> Fac : GET /api/v1/changes?since=v\nIf-None-Match: "v"
+activate Fac
+alt nothing changed
+  Fac --> Sync : 304 Not Modified
+else rooms changed
+  Fac --> Sync : 200 {version, changed[], deleted[]}
+  Sync -> DB : upsert changed, delete deleted, store version (one transaction)
+else version unknown (service reset)
+  Fac --> Sync : 410 Gone
+  Sync -> Fac : GET /api/v1/rooms
+  Fac --> Sync : 200 {version, rooms[]} + ETag
+  Sync -> DB : replace all rooms (one transaction)
+end
+deactivate Fac
+
+== Comm. D, every 1 to 2 min, per room calendar ==
+Sync -> Cal : GET /calendar/v3/calendars/{room}/events?syncToken=T
+activate Cal
+alt token valid
+  loop while nextPageToken
+    Cal --> Sync : 200 {items[], nextPageToken}
+  end
+  Cal --> Sync : 200 {items[], nextSyncToken}
+  Sync -> DB : upsert confirmed/tentative, delete cancelled, store token
+else token too old
+  Cal --> Sync : 410 Gone (fullSyncRequired)
+  Sync -> Cal : GET events?timeMin&timeMax (paged)
+  Cal --> Sync : 200 {items[], nextSyncToken}
+  Sync -> DB : replace events of the room in the window, store token
+end
+deactivate Cal
+
+opt service unreachable or 5xx
+  Sync -> DB : keep last good data, record failure time (age)
+  Sync -> Sync : retry with backoff (max 15 min)
+end
+@enduml

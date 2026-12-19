@@ -1,0 +1,1123 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Comm D \u2013 Shared Agenda API (Google Calendar v3 subset)",
+    "description": "Self-hosted university agenda with one resource calendar per room. Paths, parameters and JSON shapes follow Google Calendar API v3 (events.list with timeMin/timeMax, pageToken, syncToken incremental sync and 410 Gone; freeBusy). All timestamps are ISO 8601 UTC. Events expose only room, period and status (no titles or personal data). Read endpoints are public; writes need a JWT with role `calendar_editor`.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/v3/calendars": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "List Calendars",
+        "description": "All room calendars (Google: calendarList.list).",
+        "operationId": "list_calendars_calendar_v3_calendars_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/v3/calendars/{calendarId}/events": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "List Events",
+        "description": "Events of one room calendar (Google: events.list).",
+        "operationId": "list_events_calendar_v3_calendars__calendarId__events_get",
+        "parameters": [
+          {
+            "name": "calendarId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Calendarid"
+            }
+          },
+          {
+            "name": "timeMin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Lower bound (exclusive) for an event's end time, RFC 3339",
+              "title": "Timemin"
+            },
+            "description": "Lower bound (exclusive) for an event's end time, RFC 3339"
+          },
+          {
+            "name": "timeMax",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Upper bound (exclusive) for an event's start time, RFC 3339",
+              "title": "Timemax"
+            },
+            "description": "Upper bound (exclusive) for an event's start time, RFC 3339"
+          },
+          {
+            "name": "syncToken",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "nextSyncToken of a previous response: return only changes since then",
+              "title": "Synctoken"
+            },
+            "description": "nextSyncToken of a previous response: return only changes since then"
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pagetoken"
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2500,
+              "minimum": 1,
+              "default": 250,
+              "title": "Maxresults"
+            }
+          },
+          {
+            "name": "showDeleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Include cancelled events (always true with syncToken)",
+              "default": false,
+              "title": "Showdeleted"
+            },
+            "description": "Include cancelled events (always true with syncToken)"
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(startTime|updated)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orderby"
+            }
+          },
+          {
+            "name": "singleEvents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Accepted for compatibility; there are no recurring events",
+              "default": true,
+              "title": "Singleevents"
+            },
+            "description": "Accepted for compatibility; there are no recurring events"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Events"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters (e.g. syncToken with timeMin)"
+          },
+          "404": {
+            "description": "Unknown calendar"
+          },
+          "410": {
+            "description": "syncToken no longer valid: clear it and do a full sync"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Insert Event",
+        "description": "Book a room (Google: events.insert).",
+        "operationId": "insert_event_calendar_v3_calendars__calendarId__events_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "calendarId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Calendarid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Overlaps an existing booking"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/v3/calendars/{calendarId}/events.ics": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Export Ics",
+        "description": "RFC 5545 iCalendar export of a room calendar.",
+        "operationId": "export_ics_calendar_v3_calendars__calendarId__events_ics_get",
+        "parameters": [
+          {
+            "name": "calendarId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Calendarid"
+            }
+          },
+          {
+            "name": "timeMin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timemin"
+            }
+          },
+          {
+            "name": "timeMax",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Timemax"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/calendar": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/v3/calendars/{calendarId}/events/{eventId}": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Get Event",
+        "description": "One event (Google: events.get). Cancelled events are still returned.",
+        "operationId": "get_event_calendar_v3_calendars__calendarId__events__eventId__get",
+        "parameters": [
+          {
+            "name": "calendarId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Calendarid"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Eventid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Patch Event",
+        "description": "Partially update an event (Google: events.patch).",
+        "operationId": "patch_event_calendar_v3_calendars__calendarId__events__eventId__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "calendarId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Calendarid"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Eventid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Delete Event",
+        "description": "Cancel a booking (Google: events.delete). The event stays visible to\nincremental sync with status \"cancelled\".",
+        "operationId": "delete_event_calendar_v3_calendars__calendarId__events__eventId__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "calendarId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Calendarid"
+            }
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Eventid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "410": {
+            "description": "Already deleted"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/v3/freeBusy": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Free Busy",
+        "description": "Busy periods of several rooms (Google: freebusy.query). Overlapping and\nadjacent bookings are merged; periods are clipped to [timeMin, timeMax].",
+        "operationId": "free_busy_calendar_v3_freeBusy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreeBusyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeBusyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CalendarList": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "calendar#calendarList",
+            "title": "Kind",
+            "default": "calendar#calendarList"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarListEntry"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CalendarList"
+      },
+      "CalendarListEntry": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "calendar#calendarListEntry",
+            "title": "Kind",
+            "default": "calendar#calendarListEntry"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "timeZone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "summary",
+          "timeZone"
+        ],
+        "title": "CalendarListEntry"
+      },
+      "Event": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "calendar#event",
+            "title": "Kind",
+            "default": "calendar#event"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "tentative",
+              "cancelled"
+            ],
+            "title": "Status",
+            "default": "confirmed"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location",
+            "description": "Room id (= calendar id)"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventDateTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventDateTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created",
+            "description": "ISO 8601 UTC"
+          },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated",
+            "description": "ISO 8601 UTC"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Event"
+      },
+      "EventDateTime": {
+        "properties": {
+          "dateTime": {
+            "type": "string",
+            "title": "Datetime",
+            "description": "RFC 3339 date-time. Responses always use UTC",
+            "examples": [
+              "2024-10-29T09:00:00Z"
+            ]
+          },
+          "timeZone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone",
+            "description": "Input only: IANA zone used to read a dateTime without offset (default UTC). Responses always say \"UTC\"",
+            "examples": [
+              "UTC"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "dateTime"
+        ],
+        "title": "EventDateTime"
+      },
+      "EventInput": {
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/EventDateTime"
+          },
+          "end": {
+            "$ref": "#/components/schemas/EventDateTime"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "tentative"
+            ],
+            "title": "Status",
+            "default": "confirmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "EventInput",
+        "description": "Body of POST .../events (insert). Unknown fields such as summary are ignored."
+      },
+      "EventPatch": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventDateTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventDateTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "tentative",
+                  "cancelled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "title": "EventPatch",
+        "description": "Body of PATCH .../events/{eventId}: only the provided fields change."
+      },
+      "Events": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "calendar#events",
+            "title": "Kind",
+            "default": "calendar#events"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "timeZone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "updated": {
+            "type": "string",
+            "title": "Updated"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "nextPageToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextpagetoken"
+          },
+          "nextSyncToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextsynctoken"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "timeZone",
+          "updated",
+          "items"
+        ],
+        "title": "Events"
+      },
+      "FreeBusyCalendar": {
+        "properties": {
+          "busy": {
+            "items": {
+              "$ref": "#/components/schemas/TimePeriod"
+            },
+            "type": "array",
+            "title": "Busy"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FreeBusyError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "title": "FreeBusyCalendar"
+      },
+      "FreeBusyError": {
+        "properties": {
+          "domain": {
+            "type": "string",
+            "title": "Domain",
+            "default": "global"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "FreeBusyError"
+      },
+      "FreeBusyItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "FreeBusyItem"
+      },
+      "FreeBusyRequest": {
+        "properties": {
+          "timeMin": {
+            "type": "string",
+            "title": "Timemin"
+          },
+          "timeMax": {
+            "type": "string",
+            "title": "Timemax"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FreeBusyItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timeMin",
+          "timeMax",
+          "items"
+        ],
+        "title": "FreeBusyRequest"
+      },
+      "FreeBusyResponse": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "calendar#freeBusy",
+            "title": "Kind",
+            "default": "calendar#freeBusy"
+          },
+          "timeMin": {
+            "type": "string",
+            "title": "Timemin"
+          },
+          "timeMax": {
+            "type": "string",
+            "title": "Timemax"
+          },
+          "calendars": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FreeBusyCalendar"
+            },
+            "type": "object",
+            "title": "Calendars"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timeMin",
+          "timeMax",
+          "calendars"
+        ],
+        "title": "FreeBusyResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "seq"
+        ],
+        "title": "Health"
+      },
+      "TimePeriod": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "TimePeriod"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "JWT issued by `python -m common.auth`",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
