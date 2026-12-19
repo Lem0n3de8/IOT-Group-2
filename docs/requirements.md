@@ -267,7 +267,7 @@ Owners and stories per component:
 | `frontend/user/` | Charis | US1 to US9, US15, US16 |
 | `frontend/admin/` | Grégoire | US10 to US14, US17 |
 
-Implementation status of the requirements on **2026-12-08**. "Done" means implemented and covered by automated tests,
+Implementation status of the requirements on **2026-12-19**. "Done" means implemented and covered by automated tests,
 not yet verified on the Raspberry Pi with the real sensor node.
 
 | Requirement | Status | What is missing |
@@ -278,12 +278,13 @@ not yet verified on the Raspberry Pi with the real sensor node.
 | FR4, FR5 profiles | Partial | Compliance, default and per-request profiles work; default thresholds are not yet verified |
 | FR6 Saaty weights, FR7 to FR10, FR12 ranking | Done | Slots are scored with current readings; method to be confirmed ([#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5), [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64)) |
 | FR11 API 1, FR13 Swagger | Done | |
-| FR14 to FR16 user interfaces | Not started | |
+| FR14, FR15 user interface UI1 | Not started | |
+| FR16 admin interface UI2 | Done | Plots, disconnection periods, stale sensors, facilities and bookings ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)); unit tests cover the logic, the screens are checked by hand; not yet run on the Pi |
 | FR17 authentication | Not started | One allow-all hook; history routes are open |
 | FR19 presets | Not started | |
 | FR20 accessibility filter | Done | |
 | FR21 interval configuration | Partial | One interval for all sensor types |
 | NFR1, NFR11 performance and memory | Not measured on the Pi | A ranking of 10 rooms took about 260 ms on a development laptop |
 | NFR13 bounded storage | Done | Check on the Pi's card after a week of real data |
-| NFR14 time zones | Partial | UTC storage done; local display belongs to the UIs |
+| NFR14 time zones | Partial | UTC storage done; UI2 shows Luxembourg time (tested across daylight-saving changes); UI1 to do |
 | NFR15 operability | Partial | Logs and `/health` done; runbook missing |
