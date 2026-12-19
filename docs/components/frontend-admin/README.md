@@ -61,7 +61,7 @@ disconnection period, and the last value is labelled "last reading" with its tim
 | Times shown in Luxembourg time, whatever the browser's zone; "today" is the Luxembourg day | NFR14; the API stays in UTC | Date arithmetic helpers, tested across both daylight-saving days |
 | Polling: status every 15 s, plots every minute, facilities and bookings every 5 minutes | The Pi has no push channel to browsers; the simulator sends a round per minute and a sensor turns stale after two missed rounds | Up to 15 s delay before a sensor shows as stale |
 | Token in memory only; `401` or expiry returns to the login screen (#7) | A token in `localStorage` outlives the session and is easier to steal | A page reload means logging in again |
-| Dev server proxies `/api` to the Pi | The browser sees one origin, as it will behind Caddy on the Pi, so CORS never comes into play | — |
+| Dev server proxies `/api` to the Pi | The browser sees one origin, as it does behind Caddy on the Pi, so CORS never comes into play | — |
 
 ## Tests
 
@@ -81,8 +81,8 @@ yet: run the tests locally before a pull request.
 
 ## Decisions
 
-Authentication: [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
+Authentication: D21, [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7), rules in [security.md](security.md). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
 
 ## Contribution to the report
 
-Screenshots of the dashboard with captions (above), the security design and test results (401 tests, secret scan), and the design choices behind the admin UX (above).
+Screenshots of the dashboard with captions (above), the security design ([security.md](security.md)) and test results (401 tests, secret scan), and the design choices behind the admin UX (above).
