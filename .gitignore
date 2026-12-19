@@ -24,3 +24,6 @@ build/
 .pio/
 .pytest_cache/
 *.egg-info/
+
+# Other
+artifacts/

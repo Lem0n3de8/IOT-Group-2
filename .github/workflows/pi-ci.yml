@@ -2,12 +2,12 @@ name: Pi CI
 
 on:
   pull_request:
-    # ml/ and sensors/ hold files the Pi loads or tests against (criteria, message schema and example)
-    paths: ["pi/**", "ml/**", "sensors/**", ".github/workflows/pi-ci.yml"]
+    # ml/ and sensors/ hold files the Pi loads or tests against; webservices/ and frontend/ run in the same Compose stack
+    paths: ["pi/**", "ml/**", "sensors/**", "webservices/**", "frontend/**", ".github/workflows/pi-ci.yml"]
   push:
     branches: [main]
-    # ml/ and sensors/ hold files the Pi loads or tests against (criteria, message schema and example)
-    paths: ["pi/**", "ml/**", "sensors/**", ".github/workflows/pi-ci.yml"]
+    # ml/ and sensors/ hold files the Pi loads or tests against; webservices/ and frontend/ run in the same Compose stack
+    paths: ["pi/**", "ml/**", "sensors/**", "webservices/**", "frontend/**", ".github/workflows/pi-ci.yml"]
 
 permissions:
   contents: read

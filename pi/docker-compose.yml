@@ -6,12 +6,48 @@ services:
     environment:
       CRITERIA_FILE: /srv/ml/criteria.json  # delivered by the decision-model work, hot-reloaded
       MQTT_HOST: mqtt  # the broker below (Comm. B)
+      FACILITIES_URL: http://facilities:8001  # Comm. C
+      CALENDAR_URL: http://calendar:8002  # Comm. D
     volumes:
       - ../ml:/srv/ml:ro
     ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }  # the service exits if the database does not answer
       mqtt: { condition: service_started }
+      facilities: { condition: service_healthy }  # so that rooms exist from the first sync
+      calendar: { condition: service_healthy }
+    restart: unless-stopped
+  web:  # both user interfaces, with the API on the same origin
+    build: ../frontend
+    ports: ["${WEB_PORT:-80}:80"]
+    depends_on: [api]
+    restart: unless-stopped
+  facilities:
+    build: ../webservices
+    command: uvicorn facilities_service.main:app --host 0.0.0.0 --port 8001
+    environment: &comm
+      COMM_C_DB: /var/lib/comm/facilities.db
+      COMM_D_DB: /var/lib/comm/calendar.db
+      COMM_CD_JWT_SECRET: ${COMM_CD_JWT_SECRET:-}  # empty: random, so every write is refused
+    volumes:
+      - facilities:/var/lib/comm
+    ports: ["8001:8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8001/docs')"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+  calendar:
+    build: ../webservices
+    command: uvicorn calendar_service.main:app --host 0.0.0.0 --port 8002
+    environment: *comm
+    volumes:
+      - calendar:/var/lib/comm
+    ports: ["8002:8002"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8002/docs')"]
+      interval: 5s
+      retries: 20
     restart: unless-stopped
   mqtt:
     image: eclipse-mosquitto:2
@@ -35,3 +71,5 @@ services:
     restart: unless-stopped
 volumes:
   dbdata:
+  facilities:
+  calendar:
