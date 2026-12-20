@@ -8,7 +8,7 @@ message contract, and two Python tools for the Pi side.
 ## Stack
 
 Arduino Uno + Ethernet shield + Arduino Sensor Kit Base (Grove) + Grove Air Quality Sensor v1.3. Arduino IDE 2,
-C++. Mosquitto as MQTT broker on the Pi. Python 3.11 tools with `paho-mqtt` and `pyserial`.
+C++. The MQTT firmware uses about 30 KB of the Uno's 32 KB flash: check the size after every change. Mosquitto as MQTT broker on the Pi. Python 3.11 tools with `paho-mqtt` and `pyserial`.
 
 ## Layout
 
@@ -40,7 +40,10 @@ network only; securing the broker is tracked in #20.
 
 ### 2. Firmware
 
-1. Arduino IDE, Library Manager: install `Arduino_SensorKit` and `PubSubClient` (Nick O'Leary).
+1. Arduino IDE, Library Manager: install `PubSubClient` (Nick O'Leary). The DHT and BMP280 drivers (Seeed Grove,
+   MIT) are copied into each sketch folder: the full `Arduino_SensorKit` library also links the OLED and accelerometer
+   code, and with Ethernet the sketch no longer fits in the Uno (#22). DHT20 module instead of DHT11: uncomment
+   `#define USE_DHT20` at the top of the sketch.
 2. Stack the boards: Uno, then the Ethernet shield, then the Sensor Kit Base. Air quality sensor on A1.
 3. Test the sensors without network: upload `sensor_node_serial_test`, Serial Monitor at 9600 baud. One JSON
    line every 5 s.

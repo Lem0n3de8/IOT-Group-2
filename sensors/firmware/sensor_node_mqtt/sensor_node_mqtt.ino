@@ -5,16 +5,20 @@
 //   confortroom/<roomId>/status    "online" / "offline", retained. The broker publishes "offline"
 //                                  itself (MQTT Last Will) when the node disappears.
 //
-// Libraries (Library Manager): Arduino_SensorKit, PubSubClient (Nick O'Leary). Ethernet is built in.
+// Libraries (Library Manager): PubSubClient (Nick O'Leary). Ethernet and Wire are built in.
+// The DHT and BMP280 drivers are the Seeed Grove ones (MIT), copied into this folder: the whole Arduino_SensorKit
+// library also links the OLED and accelerometer code, and with Ethernet that no longer fits in the Uno's flash.
 // The Serial Monitor (9600 baud) shows every message and the connection state.
 
 #include <SPI.h>
 #include <Ethernet.h>
 #include <PubSubClient.h>
-#include "Arduino_SensorKit.h"
+#include <Wire.h>
+#include "DHT.h"            // Seeed Grove temperature and humidity driver (this folder)
+#include "Seeed_BMP280.h"   // Seeed Grove BMP280 driver (this folder)
 
 // If the temperature/humidity module is the newer DHT20 (I2C) instead of DHT11, uncomment:
-// #define Environment Environment_I2C
+// #define USE_DHT20
 
 // ================== SETTINGS: CHANGE THESE ==================
 #define ROOM_ID "Room_1"                       // must match a room id on the Pi
@@ -42,6 +46,13 @@ const int LIGHT_PIN = A3;  // light sensor (analog)
 const int LED_PIN   = 6;   // on while connected to the broker
 const int SD_CS_PIN = 4;   // Ethernet shield SD card select; the kit's button shares D4 and is unused
 // D3 = DHT11 (library), I2C = BMP280 pressure, D10 to D13 = Ethernet chip (SPI)
+
+#ifdef USE_DHT20
+DHT Environment(DHT20);       // I2C
+#else
+DHT Environment(3, DHT11);    // D3
+#endif
+BMP280 Pressure;
 
 EthernetClient ethClient;
 PubSubClient mqtt(ethClient);
@@ -91,25 +102,44 @@ Reading readSensors() {
   r.airQualityReady = millis() > AIR_WARMUP;
   r.temperature     = Environment.readTemperature();
   r.humidity        = Environment.readHumidity();
-  r.pressure        = hasPressure ? Pressure.readPressure() / 100.0 : NAN;   // Pa -> hPa
+  r.pressure        = hasPressure ? Pressure.getPressure() / 100.0 : NAN;   // Pa -> hPa
   return r;
 }
 
-void fmtFloat(char* dst, float v, int decimals) {
-  if (isnan(v)) strcpy(dst, "null");
-  else dtostrf(v, 1, decimals, dst);
-}
+// The JSON line is built by hand: snprintf and dtostrf would add about 2 KB of flash, which the Uno does not have.
+// Writes into the JSON buffer, never past its end. Member functions on purpose: the Arduino IDE adds its own
+// prototypes for free functions above the sketch's types, and a free function taking an Out would not compile.
+struct Out {
+  char* p;
+  char* end;
+  void put(const char* s) { while (*s && p < end) *p++ = *s++; *p = 0; }
+  void putP(PGM_P s) { char c; while ((c = pgm_read_byte(s++)) && p < end) *p++ = c; *p = 0; }
+  void putU(unsigned long v) { char b[11]; ultoa(v, b, 10); put(b); }
+  void putI(long v) { char b[12]; ltoa(v, b, 10); put(b); }
+  void putTenths(float v) {                     // one decimal, or null when the sensor gave nothing
+    if (isnan(v)) { putP(PSTR("null")); return; }
+    long x = (long)(v * 10 + (v < 0 ? -0.5f : 0.5f));
+    if (x < 0) { put("-"); x = -x; }
+    putI(x / 10);
+    char d[3] = { '.', (char)('0' + x % 10), 0 };
+    put(d);
+  }
+};
 
 void buildJson(char* out, size_t size, const Reading& r) {
-  char t[12], h[12], p[12];
-  fmtFloat(t, r.temperature, 1);
-  fmtFloat(h, r.humidity, 1);
-  fmtFloat(p, r.pressure, 1);
-  snprintf_P(out, size,
-    PSTR("{\"roomId\":\"%s\",\"seq\":%lu,\"temperature\":%s,\"humidity\":%s,\"sound\":%d,\"soundRaw\":%d,"
-         "\"light\":%d,\"airQuality\":%d,\"airQualityReady\":%s,\"pressure\":%s}"),
-    ROOM_ID, seq, t, h, r.soundPct, r.soundRaw, r.light, r.airQuality,
-    r.airQualityReady ? "true" : "false", p);
+  Out o = { out, out + size - 1 };
+  *out = 0;
+  o.putP(PSTR("{\"roomId\":\"")); o.put(ROOM_ID);
+  o.putP(PSTR("\",\"seq\":"));           o.putU(seq);
+  o.putP(PSTR(",\"temperature\":"));     o.putTenths(r.temperature);
+  o.putP(PSTR(",\"humidity\":"));        o.putTenths(r.humidity);
+  o.putP(PSTR(",\"sound\":"));           o.putI(r.soundPct);
+  o.putP(PSTR(",\"soundRaw\":"));        o.putI(r.soundRaw);
+  o.putP(PSTR(",\"light\":"));           o.putI(r.light);
+  o.putP(PSTR(",\"airQuality\":"));      o.putI(r.airQuality);
+  o.putP(PSTR(",\"airQualityReady\":")); o.putP(r.airQualityReady ? PSTR("true") : PSTR("false"));
+  o.putP(PSTR(",\"pressure\":"));        o.putTenths(r.pressure);
+  o.putP(PSTR("}"));
 }
 // ----------------------------------------------------------------------------------------
 
@@ -153,8 +183,7 @@ void setup() {
 
   Wire.begin();
   Environment.begin();
-  hasPressure = i2cPresent(0x76) || i2cPresent(0x77);
-  if (hasPressure) Pressure.begin();
+  hasPressure = (i2cPresent(0x76) || i2cPresent(0x77)) && Pressure.init(Wire);
 
   Serial.println(F("Calibrating sound, stay quiet for 1 s"));
   calibrateSound();
