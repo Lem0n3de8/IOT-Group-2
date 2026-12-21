@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import math
 import threading
 from collections import deque
@@ -11,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 
 from app.config import Settings
 from app.ports.auth import AuthPort, InvalidToken
+
+_log = logging.getLogger(__name__)
 
 ADMIN_ROLE = "admin"
 MAX_FAILURES = 5  # failed logins allowed per window, for the one admin account (not per IP: behind Caddy every
@@ -48,7 +51,7 @@ class AuthService:
         self._failures: deque[datetime] = deque()
         self._lock = threading.Lock()  # sync routes run in a thread pool
         problems = self._configuration_problems()
-        if problems and (self.enabled or self._username or self._hash):
+        if problems and (self.enabled or self._port is not None or self._username or self._hash):
             # Half a configuration is a mistake, also with the checks off: fail at start-up, not at the demo.
             raise ValueError("authentication is misconfigured: " + "; ".join(problems))
         self.configured = not problems
@@ -69,20 +72,25 @@ class AuthService:
         """A token for the admin and its expiry time."""
         if not self.configured or self._port is None or not self._username or not self._hash:
             raise LoginUnavailable
-        now = self._clock()
+        now = self._clock().replace(microsecond=0)  # whole seconds, like "exp" in the token
         with self._lock:
             while self._failures and self._failures[0] <= now - FAILURE_WINDOW:
                 self._failures.popleft()
             if len(self._failures) >= MAX_FAILURES:
                 wait = (self._failures[0] + FAILURE_WINDOW - now).total_seconds()
+                _log.warning("admin login blocked: %d failed logins in the last minute", len(self._failures))
                 raise TooManyAttempts(max(1, math.ceil(wait)))
+            # Counted as a failure until it succeeds, so parallel attempts cannot get past the limit.
+            self._failures.append(now)
         # Always check the password, also for an unknown username, so both take the same time.
         password_ok = self._port.password_matches(self._hash, password)
         username_ok = hmac.compare_digest(username.encode(), self._username.encode())
         if not (password_ok and username_ok):
-            with self._lock:
-                self._failures.append(now)
+            _log.warning("failed admin login")  # never the username: people type their password there by mistake
             raise LoginRefused
+        with self._lock:
+            if now in self._failures:  # pruned already if the check took longer than the window
+                self._failures.remove(now)
         expires_at = now + self._ttl
         return self._port.issue(self._username, (ADMIN_ROLE,), now, expires_at), expires_at
 

@@ -1,5 +1,7 @@
 """Admin login and token checks (decision D21, issue #45, docs/components/frontend-admin/security.md)."""
 
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -190,6 +192,7 @@ def test_the_password_is_never_in_an_answer_or_the_settings(client):
         ({**AUTH, "auth_enabled": True, "admin_password_hash": None}, "ADMIN_PASSWORD_HASH is not set"),
         ({**AUTH, "admin_password_hash": PASSWORD}, "not an Argon2id hash"),  # the password pasted by mistake
         ({**AUTH, "admin_username": None}, "ADMIN_USERNAME is not set"),  # half a set-up, even with checks off
+        ({"jwt_secret": SECRET}, "ADMIN_USERNAME is not set"),  # only the secret, checks off
     ],
 )
 def test_service_refuses_to_start_with_an_incomplete_configuration(settings, problem):
@@ -279,3 +282,42 @@ def test_swagger_protects_the_same_routes_as_the_contract():
     in_app = {(m.upper(), p) for p, item in spec["paths"].items() for m, op in item.items() if op.get("security")}
     in_contract = {(m, p.replace("Room_1", "{roomId}")) for m, p in protected_routes()}
     assert in_app == in_contract
+
+
+def test_parallel_wrong_logins_cannot_get_past_the_limit():
+    """Attempts that are still being checked count already: ten at once, only five reach the password check."""
+
+    release, checking = threading.Event(), []
+
+    class SlowPort(JwtArgon2Auth):
+        def password_matches(self, password_hash, password):
+            checking.append(password)
+            release.wait(5)
+            return False
+
+    auth = AuthService(SlowPort(SECRET), Settings(auth_enabled=True, **AUTH))
+    results = []
+
+    def attempt():
+        try:
+            auth.login("admin", "nope")
+        except (LoginRefused, TooManyAttempts) as exc:
+            results.append(type(exc))
+
+    threads = [threading.Thread(target=attempt) for _ in range(10)]
+    for thread in threads:
+        thread.start()
+    deadline = time.monotonic() + 2
+    while len(results) < 10 - MAX_FAILURES and time.monotonic() < deadline:  # the blocked ones return at once
+        time.sleep(0.01)
+    release.set()
+    for thread in threads:
+        thread.join()
+    assert len(checking) == MAX_FAILURES
+    assert results.count(LoginRefused) == MAX_FAILURES and results.count(TooManyAttempts) == 10 - MAX_FAILURES
+
+
+def test_expires_at_is_the_expiry_in_the_token(client):
+    body = login(client).json()
+    claims = JwtArgon2Auth(SECRET).verify(body["token"])
+    assert datetime.fromisoformat(body["expiresAt"]) == claims.expires_at

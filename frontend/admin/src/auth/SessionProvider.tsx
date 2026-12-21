@@ -23,6 +23,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (err instanceof ApiError && err.status === 501) {
         setAuthToken(null)
         setSession({ username, demo: true })
+      } else if (err instanceof ApiError && err.status === 400) {
+        throw new Error('Enter a username and a password.', { cause: err })
       } else if (err instanceof ApiError && err.status === 401) {
         throw new Error('Wrong username or password.', { cause: err })
       } else if (err instanceof ApiError && err.status === 429) {

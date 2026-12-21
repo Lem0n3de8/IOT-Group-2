@@ -81,7 +81,9 @@ A new admin route is protected by marking it `bearerAuth` in the contract and ad
 
 - The failed logins are counted **for the admin account, not per IP address**: behind Caddy every request reaches the
   service from the same address, and a forwarded address could be faked on port 8000. Once 5 failures fall within a
-  minute, every login is refused, the right password too, until the oldest is a minute old. The count is in memory,
+  minute, every login is refused, the right password too, until the oldest is a minute old. An attempt counts from
+  the moment it arrives until its password proves right, so parallel attempts cannot get past the limit. Failed and
+  blocked logins are logged, without the username (people type their password there by mistake). The count is in memory,
   which is correct because the service runs one worker ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)),
   and resets on restart.
 - `AUTH_ENABLED` (`1` or `0`, anything else stops the service) switches the checks on. It is **off by default in
@@ -109,7 +111,7 @@ The only change to the architecture test: `jwt` and `argon2` join the third-part
   again.
 - It is sent as `Authorization: Bearer <token>` on every call.
 - Any `401` on an admin route, and reaching `expiresAt`, end the session and return to the login screen.
-- `429` shows "Too many attempts"; a wrong password shows one message, whatever was wrong.
+- `429` shows "Too many attempts"; a wrong password shows one message, whatever was wrong; `400` asks for both fields.
 - When the Pi answers `501` on login (simulator mode without an admin account), UI2 opens a labelled demo session.
 
 Tested in [`frontend/admin/src/auth/SessionProvider.test.tsx`](../../../frontend/admin/src/auth/SessionProvider.test.tsx)
@@ -155,8 +157,9 @@ is trusted on the demo machine. It protects the login only if port 8000 is no lo
 ## Stretch: third-party tokens
 
 The API bonus (option 2 in #7, US17): a `client` role for third parties. `POST /api/v1/auth/token` exchanges a
-`client_id` and `client_secret` for a JWT with `roles: ["client"]`, the same claim shape as the web services' tokens. `require_admin()` becomes `require_role(...)`, the
-history routes accept `admin` or `client`, and the ranking stays public. Same mechanism, no redesign.
+`client_id` and `client_secret` for a JWT with `roles: ["client"]`, the same claim shape as the web services'
+tokens. `require_admin()` becomes `require_role(...)`, the history routes accept `admin` or `client`, and the ranking
+stays public. Same mechanism, no redesign.
 
 ## Rejected
 
@@ -177,9 +180,12 @@ From [#45](https://github.com/Lem0n3de8/IOT-Group-2/issues/45) and NFR4, on 2026
   other-issuer, role-less or malformed token; same body and `WWW-Authenticate` header every time
 - [x] `200` with a valid token; public routes work without one; every route is open with the checks off
 - [x] Login: token valid for one hour; wrong password and unknown user give the same answer; the sixth failure in a
-  minute is `429`, the right password too, and logins work again after the minute
+  minute is `429`, the right password too, and logins work again after the minute; ten parallel wrong logins reach
+  the password check only five times; `expiresAt` equals the token's `exp`
 - [x] The service refuses to start with the checks on and a missing secret, username or hash, a secret under 32
-  bytes, a hash that is not Argon2id, or an `AUTH_ENABLED` other than `0` or `1`
+  bytes, a hash that is not Argon2id, or an `AUTH_ENABLED` other than `0` or `1`; with the checks off, it refuses a
+  partial set-up
+- [x] No known vulnerability in PyJWT, argon2-cffi and their dependencies (`pip-audit`)
 - [x] Swagger shows the `bearerAuth` scheme on the same routes as the contract, and the login route
 - [x] Secret scan of the changed files (`detect-secrets`): only the throwaway test values
 - [x] Run by hand: the service with checks on and UI2 through its dev proxy; login, wrong password and the dashboard
