@@ -60,5 +60,5 @@ services when `FACILITIES_URL` and `CALENDAR_URL` are set, and from a built-in m
 
 The rules are Grégoire's: [security.md](components/frontend-admin/security.md) (decision D21, [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)). The Pi
 provides hook points: a route is marked protected in OpenAPI, and a single authentication dependency decides access,
-so changing the scheme does not touch the route code. Until token protection is built ([#45](https://github.com/Lem0n3de8/IOT-Group-2/issues/45)), history routes are
-open (see [`pi/openapi.yaml`](../pi/openapi.yaml)).
+so changing the scheme does not touch the route code. History routes need an admin token, except in simulator mode
+(see [`pi/openapi.yaml`](../pi/openapi.yaml)).

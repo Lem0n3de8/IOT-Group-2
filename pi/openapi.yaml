@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: RoomRank API
-  version: 0.3.0-draft
+  version: 0.4.0-draft
   description: |
     Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
     against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
@@ -18,9 +18,10 @@ info:
     Conventions: JSON only, timestamps are ISO 8601 in UTC, quantities use the units of the `Quantity` schema.
     Calendar events never contain personal names.
 
-    Access: ranking, criteria, rooms, facilities, events and latest readings are public. History routes (readings
-    over a period, gaps, sensor status) are marked admin-only and require a JWT once token protection (bonus,
-    decision #7) is on; until then they are open. Tokens expire without a refresh route: the admin logs in again.
+    Access (decision D21): ranking, criteria, rooms, facilities, events and latest readings are public. History
+    routes (readings over a period, gaps, sensor status) are admin-only: they need the JWT from `POST
+    /api/v1/auth/login` as `Authorization: Bearer <token>`. The check is on unless the service runs in simulator
+    mode (`AUTH_ENABLED`). Tokens last one hour, without a refresh route: the admin logs in again.
 
     CORS: if the UIs are served from another origin than the Pi, the Pi must allow it (depends on decision #10).
 servers:
@@ -282,8 +283,11 @@ paths:
   /api/v1/auth/login:
     post:
       tags: [Auth]
-      summary: Admin login (bonus)
-      description: Returns a short-lived token. There is no refresh route; the admin logs in again when it expires.
+      summary: Admin login
+      description: |
+        Returns a token valid for one hour. There is no refresh route; the admin logs in again when it expires.
+        A wrong username and a wrong password get the same answer. After 5 failed logins within a minute, every
+        login is refused with `429` until the oldest failure is a minute old.
       operationId: login
       requestBody:
         required: true
@@ -293,8 +297,8 @@ paths:
               type: object
               required: [username, password]
               properties:
-                username: { type: string }
-                password: { type: string, format: password }
+                username: { type: string, minLength: 1, maxLength: 128 }
+                password: { type: string, format: password, minLength: 1, maxLength: 1024 }
       responses:
         '200':
           description: Short-lived token
@@ -304,16 +308,37 @@ paths:
                 type: object
                 required: [token, expiresAt]
                 properties:
-                  token: { type: string }
+                  token: { type: string, description: 'JWT, HS256, claims sub, roles, iat, exp, iss, aud' }
                   expiresAt: { type: string, format: date-time }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Wrong username or password (code `login_failed`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Too many failed logins (code `too_many_attempts`)
+          headers:
+            Retry-After:
+              description: Seconds until a login is accepted again
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '501':
+          description: |
+            No admin account is configured and authentication is off (simulator mode, code `login_unavailable`).
+            UI2 then opens a demo session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Required on admin routes once token protection (bonus) is on. Not required today.
+      description: Admin token from `POST /api/v1/auth/login`. Required on admin routes unless in simulator mode.
   parameters:
     RoomId:
       name: roomId
@@ -342,7 +367,10 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
-      description: Missing or invalid token
+      description: Missing or invalid token (code `unauthorized`, one message for every reason)
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, example: Bearer }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

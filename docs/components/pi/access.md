@@ -12,7 +12,7 @@ Hardware and OS settings: [hardware.md](hardware.md). **Pi admin:** Misael ([@si
 
 All of these work only while Tailscale is running on your computer. Nothing on the Pi is reachable from the open
 internet, and it must stay that way: **never forward ports** on a router to the Pi (the broker accepts anyone and
-the history routes have no login).
+everything is plain HTTP).
 
 ## 1. Install Tailscale and join
 

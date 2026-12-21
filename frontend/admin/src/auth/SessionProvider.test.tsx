@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 describe('login', () => {
-  it('opens a demo session without a token while the Pi has no login (501, #45)', async () => {
+  it('opens a demo session without a token while the Pi has no admin account (501)', async () => {
     fetchMock.mockImplementation(async () =>
       json(501, { code: 'not_implemented', message: 'planned' }),
     )

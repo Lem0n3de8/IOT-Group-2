@@ -24,6 +24,21 @@ wait_for "rooms synced" "$API/api/v1/rooms" '"Room_1"'
 docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s < ../sensors/message-example.json
 wait_for "sensor message stored" "$API/api/v1/rooms/Room_1/readings/latest" '"temperature"'
 wait_for "room ranked on that message" "$API/api/v1/ranking" '"rank":1,"room":{"id":"Room_1"'
+
+# Admin routes (decision D21): closed without a token; with ADMIN_PASSWORD set, a login opens them.
+status=$(curl -s -o /dev/null -w '%{http_code}' "$API/api/v1/sensors/status")
+if [ "$status" = 401 ]; then echo "ok: admin route needs a token"; else echo "FAILED: admin route gave $status"; exit 1; fi
+if [ -n "${ADMIN_PASSWORD:-}" ]; then
+    token=$(curl -fs -H 'Content-Type: application/json' \
+        -d "{\"username\":\"${ADMIN_USERNAME:-admin}\",\"password\":\"$ADMIN_PASSWORD\"}" \
+        "$API/api/v1/auth/login" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+    if curl -fs -H "Authorization: Bearer $token" "$API/api/v1/sensors/status" | grep -q '"stale"'; then
+        echo "ok: admin login and token"
+    else
+        echo "FAILED: admin login and token"
+        exit 1
+    fi
+fi
 wait_for "user interface served" "$WEB/" '<div id="root">'
 wait_for "admin interface served" "$WEB/admin/" '/admin/assets/'
 wait_for "API reachable through the web server" "$WEB/api/v1/rooms" '"Room_1"'

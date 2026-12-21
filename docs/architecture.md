@@ -204,9 +204,9 @@ reading is flagged (process view: failure handling). All four views give the sam
 | The Pi is a single point of failure | No data and no rankings while it is down | Restart policy, runbook, simulator for development |
 | MQTT QoS 0, no buffer in the node | Readings sent while the Pi or broker is down are lost | Message counter and sensor gaps make the loss visible |
 | The broker accepts anonymous clients | Anyone on the same network can publish false readings and so change a ranking | Closed lab network only; broker authentication belongs to the Pi set-up ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)) |
-| History routes are open | Anyone on the network can read sensor history | Token protection is decided (D21), to build in [#45](https://github.com/Lem0n3de8/IOT-Group-2/issues/45); no personal data in any response (NFR5) |
 | Plain HTTP between browsers and the Pi (D21) | The admin password and token can be read on the lab network | Closed network, 1 h tokens; Tailscale encrypts remote access; HTTPS is a stretch goal, a change to the Caddy configuration ([security.md](components/frontend-admin/security.md)) |
 | No server-side token revocation (D21) | A stolen token works until it expires | 1 h lifetime; changing the token secret revokes every token |
+| Failed logins are counted per account, not per IP (D21) | Someone on the network can block the admin's login for a minute | Closed network; a valid token keeps working; behind Caddy the caller's address is not reliable |
 | The Pi has no real-time clock | On a network without internet access the clock can be wrong after a power loss, and so are all timestamps | Demo network must reach an NTP server, or the clock is set by hand before the demo |
 | Without the service addresses, facilities and calendar come from a built-in mock | Rankings would use invented rooms and lectures | Set both addresses for the demo; the Pi logs a warning otherwise |
 | The calendar service is unreachable before the first successful sync | The ranking is empty (`calendar_unknown`) | `/health` reports `degraded`; the next sync recovers |

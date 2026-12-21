@@ -212,8 +212,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Admin login (bonus)
-         * @description Returns a short-lived token. There is no refresh route; the admin logs in again when it expires.
+         * Admin login
+         * @description Returns a token valid for one hour. There is no refresh route; the admin logs in again when it expires.
+         *     A wrong username and a wrong password get the same answer. After 5 failed logins within a minute, every
+         *     login is refused with `429` until the oldest failure is a minute old.
          */
         post: operations["login"];
         delete?: never;
@@ -389,9 +391,10 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Missing or invalid token */
+        /** @description Missing or invalid token (code `unauthorized`, one message for every reason) */
         Unauthorized: {
             headers: {
+                "WWW-Authenticate"?: string;
                 [name: string]: unknown;
             };
             content: {
@@ -702,13 +705,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description JWT, HS256, claims sub, roles, iat, exp, iss, aud */
                         token: string;
                         /** Format: date-time */
                         expiresAt: string;
                     };
                 };
             };
-            401: components["responses"]["Unauthorized"];
+            400: components["responses"]["BadRequest"];
+            /** @description Wrong username or password (code `login_failed`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many failed logins (code `too_many_attempts`) */
+            429: {
+                headers: {
+                    /** @description Seconds until a login is accepted again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description No admin account is configured and authentication is off (simulator mode, code `login_unavailable`).
+             *     UI2 then opens a demo session.
+             */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

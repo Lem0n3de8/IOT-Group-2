@@ -18,7 +18,7 @@ THIRD_PARTY = {
     "domain": set(),
     "scoring": {"numpy"},
     "ports": set(),
-    "adapters": {"paho"},
+    "adapters": {"paho", "jwt", "argon2"},
     "repositories": {"psycopg"},
     "services": set(),
     "api": {"fastapi", "pydantic", "starlette"},

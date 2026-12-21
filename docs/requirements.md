@@ -280,7 +280,7 @@ not yet verified on the Raspberry Pi with the real sensor node.
 | FR11 API 1, FR13 Swagger | Done | |
 | FR14, FR15 user interface UI1 | Not started | |
 | FR16 admin interface UI2 | Done | Plots, disconnection periods, stale sensors, facilities and bookings ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)); unit tests cover the logic, the screens are checked by hand; not yet run on the Pi |
-| FR17 authentication | Partial | Scheme decided (D21, [security.md](components/frontend-admin/security.md)) and done in UI2; the Pi's login route and token checks (#45), until then history routes are open |
+| FR17 authentication | Done | Admin login and token checks (D21, [security.md](components/frontend-admin/security.md)); tokens for third parties are a stretch goal |
 | FR19 presets | Not started | |
 | FR20 accessibility filter | Done | |
 | FR21 interval configuration | Partial | One interval for all sensor types |
