@@ -6,9 +6,9 @@
 
 Administrator dashboard: sensor plots, disconnection periods, stale sensors, room facilities and calendar events. Login and API security (JWT).
 
-**State on 2026-12-19:** first version of the dashboard ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)),
-built and tested against the Pi simulator, not yet against the Pi with real sensors. Login works on the UI2 side; the
-Pi's login route is still to build ([#45](https://github.com/Lem0n3de8/IOT-Group-2/issues/45)).
+**State on 2026-12-21:** first version of the dashboard ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)),
+built and tested against the Pi simulator, not yet against the Pi with real sensors. Admin login with a token works
+end to end with the Pi service ([#45](https://github.com/Lem0n3de8/IOT-Group-2/issues/45), [security.md](security.md)).
 
 ## Interfaces and contracts
 
@@ -24,8 +24,7 @@ Pi's login route is still to build ([#45](https://github.com/Lem0n3de8/IOT-Group
   | `GET /api/v1/rooms/{id}/events?from&to` | Bookings list | public |
   | `POST /api/v1/auth/login` | Login | public |
 
-- Admin routes get the token as `Authorization: Bearer`. They stay open until token protection is on (#45); UI2
-  already sends the header, so nothing changes in UI2 when it is switched on.
+- Admin routes get the token as `Authorization: Bearer`. The Pi checks it unless it runs in simulator mode.
 - Stories US10 to US14, US17, US18 in [requirements](../../requirements.md).
 
 ## Screens
@@ -33,8 +32,8 @@ Pi's login route is still to build ([#45](https://github.com/Lem0n3de8/IOT-Group
 Screenshots taken against the Pi simulator (`PI_SIMULATOR=1`).
 
 ![Login](assets/ui2-login.png)
-*Login. The administrator enters a username and password. While the Pi has no login route (it answers `501`), any
-username opens a demo session, which the dashboard header marks as such.*
+*Login. The administrator enters a username and password. A Pi in simulator mode without an admin account answers
+`501`; any username then opens a demo session, which the dashboard header marks as such.*
 
 ![Dashboard with all sensors reporting](assets/ui2-dashboard-desktop.png)
 *Dashboard. Top: the sensor status of every room, one column per measured quantity, with OK or Stale and when the
@@ -61,7 +60,7 @@ disconnection period, and the last value is labelled "last reading" with its tim
 | Times shown in Luxembourg time, whatever the browser's zone; "today" is the Luxembourg day | NFR14; the API stays in UTC | Date arithmetic helpers, tested across both daylight-saving days |
 | Polling: status every 15 s, plots every minute, facilities and bookings every 5 minutes | The Pi has no push channel to browsers; the simulator sends a round per minute and a sensor turns stale after two missed rounds | Up to 15 s delay before a sensor shows as stale |
 | Token in memory only; `401` or expiry returns to the login screen (#7) | A token in `localStorage` outlives the session and is easier to steal | A page reload means logging in again |
-| Dev server proxies `/api` to the Pi | The browser sees one origin, as it will behind Caddy on the Pi, so CORS never comes into play | — |
+| Dev server proxies `/api` to the Pi | The browser sees one origin, as it does behind Caddy on the Pi, so CORS never comes into play | — |
 
 ## Tests
 
@@ -81,8 +80,8 @@ yet: run the tests locally before a pull request.
 
 ## Decisions
 
-Authentication: [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
+Authentication: D21, [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7), rules in [security.md](security.md). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
 
 ## Contribution to the report
 
-Screenshots of the dashboard with captions (above), the security design and test results (401 tests, secret scan), and the design choices behind the admin UX (above).
+Screenshots of the dashboard with captions (above), the security design ([security.md](security.md)) and test results (401 tests, secret scan), and the design choices behind the admin UX (above).

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { ApiError, api, setAuthToken, setUnauthorizedHandler } from '../api/client'
 import { SessionContext, type Session } from './context'
 
-// Login follows decision #7: the Pi issues a short-lived JWT, kept in memory only. Until the Pi's
-// login route exists (#45) it answers 501, and any username opens a local demo session instead.
+// Login follows decision D21: the Pi issues a one-hour JWT, kept in memory only. A Pi in simulator mode
+// without an admin account answers 501, and any username then opens a local demo session instead.
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [notice, setNotice] = useState<string>()
@@ -23,6 +23,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (err instanceof ApiError && err.status === 501) {
         setAuthToken(null)
         setSession({ username, demo: true })
+      } else if (err instanceof ApiError && err.status === 400) {
+        throw new Error('Enter a username and a password.', { cause: err })
       } else if (err instanceof ApiError && err.status === 401) {
         throw new Error('Wrong username or password.', { cause: err })
       } else if (err instanceof ApiError && err.status === 429) {

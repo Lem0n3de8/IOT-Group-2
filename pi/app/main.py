@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.criteria_file import CriteriaFile
+from app.adapters.jwt_auth import JwtArgon2Auth
 from app.adapters.mqtt_ingest import MqttIngest
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities, sensor_messages
 from app.adapters.web_sources import HttpCalendar, HttpFacilities
@@ -20,6 +21,7 @@ from app.repositories.memory import MemoryGapRepository, MemoryReadingRepository
 from app.repositories.migrate import migrate
 from app.repositories.postgres import Database, PostgresGapRepository, PostgresReadingRepository, PostgresRoomRepository
 from app.scheduler import every
+from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
 from app.services.gap_service import GapService
@@ -69,7 +71,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         calendar_days=settings.calendar_days,
         calendar_read=lambda: sync.calendar_ok_at is not None,
     )
-    container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria)
+    # Fails fast on a half or invalid configuration (decision D21).
+    auth = AuthService(JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None, settings)
+    container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth)
 
     if settings.simulator:  # demo data without hardware (decision D6)
         sync.sync()

@@ -15,7 +15,8 @@ How to run RoomRank on the Raspberry Pi. Getting onto the Pi: [access.md](access
 | `mqtt` | Broker for the sensor node | port 1883 |
 | `db` | PostgreSQL | not reachable from outside |
 
-The broker accepts anyone and the history routes have no login yet: run this on a closed network only.
+The broker accepts anyone ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)) and everything travels as plain
+HTTP: run this on a closed network only. Admin routes need a login (D21).
 
 ## Start and update
 
@@ -30,6 +31,21 @@ curl -s localhost:8000/health
 
 `/health` must say `"status":"ok"` and `"mqtt":"connected"`. `lastReadingAt` is the last sensor message,
 `lastSyncAt` the last reading of the facilities and calendar services.
+
+### Admin login (first time)
+
+With `PI_SIMULATOR=0` the admin routes need a token (decision D21,
+[security.md](../frontend-admin/security.md)), and `api` does not start without these three values in the same
+environment file as the database password:
+
+1. `ADMIN_USERNAME=admin` (or another name).
+2. `ADMIN_PASSWORD_HASH='…'`: run `sudo docker compose run --rm --no-deps api python tools/hash_password.py`, type
+   the password twice (12 characters or more) and paste the printed line as it is. Keep the single quotes: without
+   them Compose reads every `$` in the hash as a variable. The password itself is never stored.
+3. `JWT_SECRET=` followed by the output of `openssl rand -hex 32`.
+
+Then `sudo docker compose up -d` and log in at `http://iot-pi/admin/`. Changing `JWT_SECRET` logs everyone out;
+changing the password means a new hash and a restart.
 
 ## Look and stop
 
@@ -64,5 +80,7 @@ sudo docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"
 | Web page does not load | Another program on port 80: set `WEB_PORT` in `.env` |
 | `api` restarts in a loop | `docker compose logs api`: usually the password in `DATABASE_URL` differs from `POSTGRES_PASSWORD` |
 | Wrong times | `timedatectl` must say the clock is synchronised |
+| `api` exits with "authentication is misconfigured" | The message names the missing or wrong value: see [Admin login](#admin-login-first-time) |
+| Login answers "too many failed logins" | 5 failures within a minute block every login for that minute; wait |
 
 The password is fixed when the database is first created; changing it in `.env` later does not change it.
