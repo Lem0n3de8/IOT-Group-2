@@ -50,9 +50,25 @@ jobs:
         working-directory: pi
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - run: sed 's/^PI_SIMULATOR=1/PI_SIMULATOR=0/' .env.example > .env  # the example password, throwaway stack
+      - name: Throwaway admin account and token secret (auth is on outside simulator mode, D21)
+        run: |
+          pip install argon2-cffi
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "SMOKE_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+          {
+            echo "ADMIN_USERNAME=admin"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "$password" | python tools/hash_password.py
+          } >> .env
       - run: docker compose up -d --build
       - run: ./tools/smoke_test.sh
+        env:
+          ADMIN_PASSWORD: ${{ env.SMOKE_ADMIN_PASSWORD }}
       - if: failure()
         run: docker compose logs --tail 100
   dependencies:
