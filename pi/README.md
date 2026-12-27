@@ -47,6 +47,22 @@ A browser UI on another origin needs it listed: `CORS_ORIGINS=http://localhost:5
 mode (`PI_SIMULATOR=1`) the usual local dev servers (ports 3000, 4173, 5173, 8080) are allowed by default. There is
 never a wildcard.
 
+### Admin login
+
+Decision D21, rules in [`docs/components/frontend-admin/security.md`](../docs/components/frontend-admin/security.md).
+The history routes (readings over a period, gaps, sensor status) need `Authorization: Bearer <token>`, from
+`POST /api/v1/auth/login`. Settings, environment only:
+
+| Variable | Meaning |
+|---|---|
+| `AUTH_ENABLED` | `1` or `0`. Default: on, except with `PI_SIMULATOR=1` |
+| `ADMIN_USERNAME` | The one admin account |
+| `ADMIN_PASSWORD_HASH` | Argon2id hash from `python tools/hash_password.py`, never the password |
+| `JWT_SECRET` | At least 32 random bytes, e.g. `openssl rand -hex 32` |
+
+With auth on, the service refuses to start if one is missing or invalid. In simulator mode without them, login
+answers `501` and UI2 opens a demo session.
+
 To test against a real broker: `podman run -d -p 127.0.0.1:18830:1883 docker.io/library/eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf`,
 then `MQTT_TEST_HOST=127.0.0.1 MQTT_TEST_PORT=18830 python -m pytest tests/test_mqtt_ingest.py`.
 
@@ -86,7 +102,7 @@ All parameters, the scoring rules and the error cases are in [`openapi.yaml`](op
 app/
   domain/        plain types (Room, Reading, Profile)                 depends on nothing
   scoring/       pure functions: compliance, AHP, aggregate, slots    stdlib + numpy only
-  ports/         interfaces to the outside (sensor messages, sources) domain only
+  ports/         interfaces to the outside (messages, sources, auth)  domain only
   adapters/      simulator now; real transports after decisions #1, #2   ports, domain
   repositories/  storage interfaces, in-memory, PostgreSQL            domain only
   services/      use cases: ingest, sync, monitoring, ranking         ports, scoring, repositories
@@ -106,7 +122,8 @@ if a change needs an arrow that is not in the list, change the design first, not
 | scoring: compliance, AHP, aggregate, free-slot search | measure the ranking on the Pi (#20, NFR1) |
 | ingest with validation and ack-after-commit | broker accounts (#20) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
-| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | auth (#45) |
+| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | third-party API tokens (stretch, D21) |
+| admin login and token checks on the history routes (D21, #45) | |
 | sync service and scheduler, adapters for both web services, simulator that keeps pushing | end-to-end run on the Pi (`docs/components/pi/hardware-test.md`) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |

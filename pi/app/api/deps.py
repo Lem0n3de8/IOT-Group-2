@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from fastapi import Request
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.api.errors import ApiError
+from app.services.auth_service import AuthService, NotAuthorized
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
 from app.services.gap_service import GapService
@@ -24,16 +27,23 @@ class Container:
     sync: SyncService
     gaps: GapService
     criteria: CriteriaService
+    auth: AuthService
 
 
 def container(request: Request) -> Container:
     return request.app.state.container
 
 
-def require_admin() -> None:
-    """Single place that decides access to admin routes (docs/data-flow.md section 5).
+# Named as in pi/openapi.yaml, so Swagger shows the same scheme. A missing or non-Bearer header gives None, not 403.
+_bearer = HTTPBearer(scheme_name="bearerAuth", bearerFormat="JWT", auto_error=False)
 
-    TODO issue #45, rules from Grégoire's security document (decision #7): verify the bearer JWT here and raise
-    ``ApiError(401, ...)``. Until then every caller is allowed, so route code never changes when this does.
-    """
-    return None
+
+def require_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), c: Container = Depends(container)
+) -> None:
+    """Single place that decides access to admin routes (docs/data-flow.md section 5, decision D21)."""
+    try:
+        c.auth.authorize_admin(credentials.credentials if credentials else None)
+    except NotAuthorized as exc:
+        # One answer for every reason (missing, malformed, expired, wrongly signed), as D21 says.
+        raise ApiError(401, "unauthorized", "missing or invalid token", {"WWW-Authenticate": "Bearer"}) from exc

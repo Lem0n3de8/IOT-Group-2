@@ -5,6 +5,7 @@ RUN pip install --no-cache-dir .
 COPY app ./app
 COPY migrations ./migrations
 COPY openapi.yaml ./
+COPY tools ./tools
 RUN useradd --system --no-create-home roomrank
 USER roomrank
 EXPOSE 8000

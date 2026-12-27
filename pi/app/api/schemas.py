@@ -170,3 +170,13 @@ class RankingOut(BaseModel):
             rooms=[RoomScoreOut.of(s) for s in r.rooms],
             emptyReason=r.empty_reason,
         )
+
+
+class LoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=1024)  # bounded: every login costs one Argon2 check
+
+
+class LoginOut(BaseModel):
+    token: str
+    expiresAt: datetime

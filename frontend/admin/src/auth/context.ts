@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 export interface Session {
   username: string
-  /** True while the Pi has no login yet (#45): the session is local and sends no token. */
+  /** True when the Pi has no admin account (simulator mode, 501): the session is local and sends no token. */
   demo: boolean
   expiresAt?: Date
 }

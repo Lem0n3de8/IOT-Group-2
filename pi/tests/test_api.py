@@ -48,9 +48,10 @@ def test_raw_history_over_24h_needs_buckets():
     assert client.get("/api/v1/rooms/Room_1/readings", params={**p, "bucketMinutes": 60}).status_code == 200
 
 
-def test_planned_routes_say_so():
-    r = client.post("/api/v1/auth/login")
-    assert r.status_code == 501 and r.json()["code"] == "not_implemented"
+def test_login_says_so_when_no_admin_is_configured():
+    # Simulator mode without an admin account: UI2 opens a demo session on this answer.
+    r = client.post("/api/v1/auth/login", json={"username": "admin", "password": "anything"})
+    assert r.status_code == 501 and r.json()["code"] == "login_unavailable"
 
 
 def test_timestamp_without_offset_is_read_as_utc_not_a_crash():

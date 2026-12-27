@@ -45,6 +45,12 @@ class Settings:
     mqtt_username: str | None = None  # from the environment only, never in code or git
     mqtt_password: str | None = None
     cors_origins: tuple[str, ...] = ()  # browsers may call the API from these origins only
+    # Admin login (decision D21). From the environment only, never in code or git; kept out of repr() and logs.
+    auth_enabled: bool = False  # AUTH_ENABLED; from_env() turns it on unless PI_SIMULATOR=1
+    admin_username: str | None = None
+    admin_password_hash: str | None = field(default=None, repr=False)  # Argon2id, from tools/hash_password.py
+    jwt_secret: str | None = field(default=None, repr=False)  # at least 32 random bytes
+    token_ttl_s: int = 3600
     criteria_file: Path = Path(__file__).resolve().parents[2] / "ml" / "criteria.json"  # delivered by Daniel (F8)
     criteria_reload_interval_s: int = 60
     gap_scan_interval_s: int = 30  # how often silent sensors are looked for
@@ -61,6 +67,9 @@ class Settings:
             cors = tuple(o.strip() for o in origins.split(",") if o.strip())
         else:
             cors = DEV_ORIGINS if simulator else ()
+        auth = os.environ.get("AUTH_ENABLED")
+        if auth not in (None, "0", "1"):
+            raise ValueError("AUTH_ENABLED must be 0 or 1")
         return Settings(
             database_url=os.environ.get("DATABASE_URL"),
             simulator=simulator,
@@ -72,6 +81,11 @@ class Settings:
             mqtt_username=os.environ.get("MQTT_USERNAME") or None,
             mqtt_password=os.environ.get("MQTT_PASSWORD") or None,
             cors_origins=cors,
+            # Off by default only in simulator mode, so a real set-up cannot be left open by forgetting a variable.
+            auth_enabled=not simulator if auth is None else auth == "1",
+            admin_username=os.environ.get("ADMIN_USERNAME") or None,
+            admin_password_hash=os.environ.get("ADMIN_PASSWORD_HASH") or None,
+            jwt_secret=os.environ.get("JWT_SECRET") or None,
             stale_factor=float(os.environ.get("STALE_FACTOR", "2")),
             intervals={q: interval for q in Quantity},  # FR21: one knob here; per-sensor values come later
             criteria_file=Path(os.environ.get("CRITERIA_FILE", str(Settings.criteria_file))),

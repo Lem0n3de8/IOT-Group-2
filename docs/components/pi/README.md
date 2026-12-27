@@ -35,8 +35,8 @@ The rules are checked by `pi/tests/test_architecture.py`, so cohesion and coupli
 ## Decisions
 
 Decided (see [architecture.md](../../architecture.md) section 4.1): Python with FastAPI (D13), PostgreSQL (D14),
-Docker Compose (D15). Data flows: [data-flow.md](../../data-flow.md). Authentication is still open:
-[#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7).
+Docker Compose (D15). Data flows: [data-flow.md](../../data-flow.md). Authentication: D21, rules in
+[security.md](../frontend-admin/security.md).
 
 ## Contribution to the report
 

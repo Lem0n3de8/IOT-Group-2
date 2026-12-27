@@ -44,7 +44,10 @@ export function Dashboard() {
         </div>
         <div className="status">
           {session?.demo && (
-            <span className="pill warning" title="The Pi has no login yet (#45)">
+            <span
+              className="pill warning"
+              title="The Pi runs without an admin account (simulator mode)"
+            >
               Demo session
             </span>
           )}

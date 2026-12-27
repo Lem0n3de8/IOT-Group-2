@@ -56,7 +56,7 @@ export function LoginPage() {
           {busy ? 'Logging in…' : 'Log in'}
         </button>
         <p className="hint">
-          While the Pi has no login yet (#45), any username opens a demo session.
+          On a Pi in simulator mode without an admin account, any username opens a demo session.
         </p>
       </form>
     </div>
