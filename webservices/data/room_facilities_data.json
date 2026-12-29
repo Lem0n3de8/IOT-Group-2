@@ -3,6 +3,7 @@
         {
             "name": "Room_1",
             "facilities": {
+                "accessible": true,
                 "videoprojector": true,
                 "seating_capacity": 62,
             }
@@ -10,6 +11,7 @@
         {
             "name": "Room_2",
             "facilities": {
+                "accessible": true,
                 "videoprojector": true,
                 "seating_capacity": 23,
                 "computers": 20,
@@ -19,6 +21,7 @@
         {
             "name": "Room_3",
             "facilities": {
+                "accessible": true,
                 "videoprojector": true,
                 "seating_capacity": 30,
                 "computers": 10
@@ -27,6 +30,7 @@
         {
             "name": "Room_4",
             "facilities": {
+                "accessible": true,
                 "videoprojector": false,
                 "seating_capacity": 12,
             }

@@ -113,4 +113,5 @@ bookings at local office hours.
 | Optional facilities (`computers`, `robots_for_training`) are missing for some rooms | Missing or zero means the facility is absent from the room's list |
 | `videoprojector` is a boolean | `true` becomes `{type: "videoprojector", quantity: 1}`; `false` is left out |
 | `seating_capacity` is a facility key in the file | Mapped to the room's `capacity` (class diagram: `Room.capacity`) |
+| The provided file had no accessibility data (FR20, US9) | Room_1 to Room_4 now carry `"accessible": true` in the data file; Room_5 has no key and is seeded as `accessible: false`. The optional `"accessible": true` key in a room's `facilities` object is read as the room flag, not as a facility; a `facility_admin` sets it with `PUT /rooms/{room_id}` |
 | Sensor files cover 2024-10-29 06:48 to 2024-11-05 06:47 | The demo agenda has bookings for these dates (to correlate occupancy with CO2) and for the next 14 days |
