@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Lem0n3de8/IOT-Group-2/sensors/message-schema.json",
   "title": "Comm. B sensor message",
-  "description": "One message per measurement cycle from a sensor node, published as MQTT payload on confortroom/<roomId>/sensors. Units are fixed by this schema and not repeated in the message. The node has no clock: the Pi stamps each message with its UTC receive time. Status: proposal under decision #1, to be agreed with the Pi owner.",
+  "description": "One message per measurement cycle from a sensor node, published as MQTT payload on confortroom/<roomId>/sensors. Units are fixed by this schema and not repeated in the message. The node has no clock: the Pi stamps each message with its UTC receive time. Status: agreed in decision #1 (D17, D18 in docs/architecture.md), implemented by the Pi in #72.",
   "type": "object",
   "required": ["roomId", "seq", "temperature", "humidity", "sound", "light", "airQuality"],
   "additionalProperties": false,
   "properties": {
     "roomId": {
       "type": "string",
-      "pattern": "^[a-z0-9-]+$",
-      "description": "Room id as known by the Pi (for example room-a). Must match the topic."
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Room id as known by the Pi (for example Room_1). Must match the topic."
     },
     "seq": {
       "type": "integer",

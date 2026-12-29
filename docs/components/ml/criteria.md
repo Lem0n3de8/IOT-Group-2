@@ -22,5 +22,5 @@ the file holds placeholders in those units until the sensors are calibrated.
 - The humidity values are design values for buildings with humidification or dehumidification.
 - Summer temperatures are not covered.
 - The sound values come from the older EN 15251. Replace them with those in EN 16798-1:2019, Annex B.6.
-- Annex numbers were taken from the contents page of the official preview of EN 16798-1:2019. The annex values themselves have not been read in the standard.
+- We had no access to the full text of EN 16798-1:2019. The temperature values were cross-checked against a secondary source: B. W. Olesen (DTU), "Revision of ISO17772-1 and EN16798-1", AIVC workshop, https://www.aivc.org/system/files/02-02-04%20Bjarne%20Olesen%20AIVC%20workshop%20ISO%2017772.pdf. That source gives them as ranges for dimensioning and energy calculations; we use them as comfort limits. The other values are not cross-checked yet.
 - Annex B gives informative defaults; check whether a national annex replaces them.

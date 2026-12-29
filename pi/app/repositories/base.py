@@ -17,6 +17,11 @@ class ReadingRepository(Protocol):
     def last_seen(self) -> list[SensorSeen]:
         """The newest reading time of every sensor that has ever reported."""
 
+    def compact(self, before: datetime) -> int:
+        """Reduce readings older than ``before`` (a whole hour) to hourly minimum, mean and maximum, keeping the
+        newest reading of every sensor. ``between`` then returns the hourly mean, stamped with the start of the
+        hour. Returns the number of readings removed. All or nothing."""
+
 
 class GapRepository(Protocol):
     def open_gap(self, room_id: str, quantity: Quantity, start: datetime) -> bool:

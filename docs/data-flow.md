@@ -22,8 +22,8 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 | # | From | To | Data | Initiator | Format and contract | Frequency |
 |---|---|---|---|---|---|---|
 | F1 | Sensor node | Pi | Readings (alerts reserved), online/offline status | Node publishes to the Pi's broker; no acknowledgement | [`sensors/message-schema.json`](../sensors/message-schema.json) over MQTT (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | One message per node every 5 s |
-| F2 | Facilities service | Pi | Facilities per room | Pi pulls | JSON payload (Comm. C), decision [#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2) | Hourly, or on demand |
-| F3 | Calendar service | Pi | Events per room and period, time and room only | Pi pulls | JSON payload (Comm. D), decision #2 | Every few minutes |
+| F2 | Facilities service | Pi | Facilities per room | Pi pulls | REST/JSON (Comm. C), decision D22 | Every 15 minutes |
+| F3 | Calendar service | Pi | Events per room and period, time and room only | Pi pulls | REST/JSON (Comm. D), decision D22 | Every 5 minutes |
 | F4 | Pi | UI1 | Ranking, criteria, latest readings, facilities, events | UI1 requests | [`pi/openapi.yaml`](../pi/openapi.yaml) | On user action |
 | F5 | Pi | UI2 | Readings history, gaps, sensor status, facilities, events | UI2 requests | `pi/openapi.yaml` | On page load, polling |
 | F6 | Pi | Third-party apps | Same routes as F4 and F5 within their access | Client requests | `pi/openapi.yaml` | Client's choice |
@@ -32,16 +32,16 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 | F9 | Grégoire | Pi | Roles, token rules | Rules written in the security document; Pi implements them | `docs/components/frontend-admin/security.md` | Once, then on change |
 
 Without hardware, the Pi's **simulator** feeds the ingest service with the same values and units (it does not go
-through the broker; `mosquitto_pub` with `sensors/message-example.json` tests that path). F2 and F3 are served by a
-**built-in mock today**, also when the simulator is off, until the web services have an adapter (decision D6).
+through the broker; `mosquitto_pub` with `sensors/message-example.json` tests that path). F2 and F3 come from the web
+services when `FACILITIES_URL` and `CALENDAR_URL` are set, and from a built-in mock otherwise (decision D6).
 
 ## 3. Failure behaviour
 
 | Flow | If it fails | Result visible to users |
 |---|---|---|
-| F1 | Messages are lost (QoS 0, no node buffer). An invalid or unsaved value is dropped and logged | The sensor turns stale and a gap is recorded; the ranking must flag the room (not built yet) |
+| F1 | Messages are lost (QoS 0, no node buffer). An invalid or unsaved value is dropped and logged | The sensor turns stale and a gap is recorded; the ranking flags the room |
 | F2, F3 | The Pi keeps the last good data and retries at the next interval | `/health` shows `degraded` and the last successful sync. The age of the data is **not** yet shown in API answers |
-| F4 to F6 | The Pi returns `400`, `401` or `404` with `{code, message}`, and `501` for routes not built yet; never a partial ranking | The UI shows the error and the reason |
+| F4 to F6 | The Pi returns `400`, `401` or `404` with `{code, message}`, and `501` for the login, which is not built yet; never a partial ranking | The UI shows the error and the reason |
 | F7 | Export is read-only; history requests are bounded (24 h raw, 366 days bucketed) | Nothing in production is affected |
 | F8 | The Pi validates the file at start-up and on change; an invalid change is refused and the previous criteria stay. With no valid file the service does not start | Ranking continues with the previous profiles |
 
@@ -58,6 +58,7 @@ through the broker; `mosquitto_pub` with `sensors/message-example.json` tests th
 
 ## 5. Security of the flows
 
-The rules are Grégoire's. The Pi provides hook points: a route is marked protected in OpenAPI, and a single
-authentication dependency decides access, so changing the scheme does not touch the route code. Until the rules
-exist, history routes are open (see [`pi/openapi.yaml`](../pi/openapi.yaml)). Decision: [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7).
+The rules are Grégoire's: [security.md](components/frontend-admin/security.md) (decision D21, [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)). The Pi
+provides hook points: a route is marked protected in OpenAPI, and a single authentication dependency decides access,
+so changing the scheme does not touch the route code. History routes need an admin token, except in simulator mode
+(see [`pi/openapi.yaml`](../pi/openapi.yaml)).

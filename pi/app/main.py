@@ -10,8 +10,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.adapters.criteria_file import CriteriaFile
+from app.adapters.jwt_auth import JwtArgon2Auth
 from app.adapters.mqtt_ingest import MqttIngest
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities, sensor_messages
+from app.adapters.web_sources import HttpCalendar, HttpFacilities
 from app.api import errors, routes_auth, routes_input, routes_ranking
 from app.api.deps import Container
 from app.config import Settings
@@ -19,13 +21,24 @@ from app.repositories.memory import MemoryGapRepository, MemoryReadingRepository
 from app.repositories.migrate import migrate
 from app.repositories.postgres import Database, PostgresGapRepository, PostgresReadingRepository, PostgresRoomRepository
 from app.scheduler import every
+from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
 from app.services.gap_service import GapService
 from app.services.ingest_service import IngestService
 from app.services.monitoring_service import MonitoringService
 from app.services.ranking_service import RankingService
+from app.services.retention_service import RetentionService
 from app.services.sync_service import SyncService
+
+
+def sources(settings: Settings):
+    """Facilities and calendar: the web service where an address is set, the built-in demo data otherwise."""
+    facilities = HttpFacilities(settings.facilities_url) if settings.facilities_url else SimulatedFacilities()
+    calendar = HttpCalendar(settings.calendar_url) if settings.calendar_url else SimulatedCalendar()
+    if not settings.simulator and not (settings.facilities_url and settings.calendar_url):
+        logging.getLogger(__name__).warning("FACILITIES_URL or CALENDAR_URL not set: rooms or bookings are invented")
+    return facilities, calendar
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,17 +57,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     else:
         logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
         readings, rooms, gap_repo = MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()
-    sync = SyncService(rooms, SimulatedFacilities(), SimulatedCalendar())
+    # One day more than the ranking may ask for, so the far end is already known between two syncs.
+    sync = SyncService(rooms, *sources(settings), window_days=settings.calendar_days + 1)
     gaps = GapService(readings, gap_repo, settings)
     ingest = IngestService(readings, rooms, settings, gaps=gaps)
+    retention = RetentionService(readings, settings.retention_days)
     criteria = CriteriaService(CriteriaFile(settings.criteria_file))  # fails fast on an invalid delivery
-    container = Container(
-        CatalogService(rooms), MonitoringService(readings, settings), RankingService(), ingest, sync, gaps, criteria
+    monitoring = MonitoringService(readings, settings)
+    ranking = RankingService(
+        rooms,
+        monitoring,
+        criteria,
+        calendar_days=settings.calendar_days,
+        calendar_read=lambda: sync.calendar_ok_at is not None,
     )
+    # Fails fast on a half or invalid configuration (decision D21).
+    auth = AuthService(JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None, settings)
+    container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth)
 
     if settings.simulator:  # demo data without hardware (decision D6)
         sync.sync()
-        for message in sensor_messages():
+        for message in sensor_messages(room_ids=[r.id for r in rooms.rooms()]):
             ingest.accept(message)
 
     mqtt = (
@@ -77,12 +100,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         jobs = [
             asyncio.create_task(every(settings.gap_scan_interval_s, gaps.scan, "gap-scan")),
             asyncio.create_task(every(settings.sync_interval_s, sync.sync, "sync")),
+            asyncio.create_task(every(3600, retention.run, "retention")),
             asyncio.create_task(every(settings.criteria_reload_interval_s, criteria.reload_if_changed, "criteria")),
         ]
         if settings.simulator:  # keep the demo alive: a simulated node pushes a round every interval
 
             def push_round():
-                for message in sensor_messages():
+                for message in sensor_messages(room_ids=[r.id for r in rooms.rooms()]):
                     ingest.accept(message)
 
             jobs.append(asyncio.create_task(every(settings.simulator_interval_s, push_round, "simulator")))

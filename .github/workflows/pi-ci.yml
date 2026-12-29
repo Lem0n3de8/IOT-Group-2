@@ -2,12 +2,12 @@ name: Pi CI
 
 on:
   pull_request:
-    # ml/ and sensors/ hold files the Pi loads or tests against (criteria, message schema and example)
-    paths: ["pi/**", "ml/**", "sensors/**", ".github/workflows/pi-ci.yml"]
+    # ml/ and sensors/ hold files the Pi loads or tests against; webservices/ and frontend/ run in the same Compose stack
+    paths: ["pi/**", "ml/**", "sensors/**", "webservices/**", "frontend/**", ".github/workflows/pi-ci.yml"]
   push:
     branches: [main]
-    # ml/ and sensors/ hold files the Pi loads or tests against (criteria, message schema and example)
-    paths: ["pi/**", "ml/**", "sensors/**", ".github/workflows/pi-ci.yml"]
+    # ml/ and sensors/ hold files the Pi loads or tests against; webservices/ and frontend/ run in the same Compose stack
+    paths: ["pi/**", "ml/**", "sensors/**", "webservices/**", "frontend/**", ".github/workflows/pi-ci.yml"]
 
 permissions:
   contents: read
@@ -43,6 +43,34 @@ jobs:
       - run: ruff format --check .
       - run: bandit -q -r app  # common security mistakes in the code
       - run: python -m pytest -q  # unit, API, contract (incl. OpenAPI validity), architecture, PostgreSQL
+  smoke:  # the image builds and the whole stack works: broker, database, service
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sed 's/^PI_SIMULATOR=1/PI_SIMULATOR=0/' .env.example > .env  # the example password, throwaway stack
+      - name: Throwaway admin account and token secret (auth is on outside simulator mode, D21)
+        run: |
+          pip install argon2-cffi
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "SMOKE_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+          {
+            echo "ADMIN_USERNAME=admin"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "$password" | python tools/hash_password.py
+          } >> .env
+      - run: docker compose up -d --build
+      - run: ./tools/smoke_test.sh
+        env:
+          ADMIN_PASSWORD: ${{ env.SMOKE_ADMIN_PASSWORD }}
+      - if: failure()
+        run: docker compose logs --tail 100
   dependencies:
     runs-on: ubuntu-latest
     steps:

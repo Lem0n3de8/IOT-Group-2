@@ -61,10 +61,10 @@ single input path either way.
 Contract: [`sensors/message-schema.json`](../../../sensors/message-schema.json), example:
 
 ```json
-{"roomId":"room-a","seq":42,"temperature":21.4,"humidity":45.0,"sound":3,"soundRaw":12,"light":160,"airQuality":85,"airQualityReady":true,"pressure":1013.2}
+{"roomId":"Room_1","seq":42,"temperature":21.4,"humidity":45.0,"sound":3,"soundRaw":12,"light":160,"airQuality":85,"airQualityReady":true,"pressure":1013.2}
 ```
 
-- Field names and room ids use the Pi's vocabulary (`Quantity` in `pi/app/domain/models.py`, rooms `room-a`...).
+- Field names and room ids use the Pi's vocabulary (`Quantity` in `pi/app/domain/models.py`, room ids `Room_1` to `Room_5` from the facilities service).
 - Units are fixed by the schema and not repeated in each message.
 - **No timestamp from the node:** the Uno has no clock, so the Pi stamps each message with its UTC receive time
   (the Pi has NTP). The schema reserves an optional `timestamp` for a node with NTP.
@@ -99,8 +99,8 @@ Details: [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1).
 
 - Comm. A is fixed by the modules: analog for sound, light and air quality; DHT single-wire for temperature and
   humidity; I2C for pressure.
-- Comm. B: MQTT over Ethernet with a JSON message per cycle, USB serial bridge as fallback. Proposal in
-  [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1), final once the Pi owner agrees.
+- Comm. B: MQTT over Ethernet with a JSON message per cycle, USB serial bridge as fallback. Agreed in
+  [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) (D17, D18) and implemented on the Pi in #72.
 
 ## Contribution to the report
 

@@ -83,28 +83,39 @@ sensor data (data path), UC3 Monitor sensors (admin path). Section 3.6 walks UC1
 
 Scoring rule (from the brief, figure 2):
 
-1. Filter rooms by facilities, seats and calendar.
-2. For each room and criterion, map the latest reading to a compliance value in [0, 1] with the profile. The profile
+1. Filter rooms by facilities, seats, accessibility and calendar (a slot of the requested length must be free).
+2. Derive criterion weights from the Saaty matrix (priority vector). Comparisons the user does not give count as 1.
+3. For each room and criterion, map the current reading to a compliance value in [0, 1] with the profile. The profile
    is a trapezoid (a, b, c, d): 0 below a and above d, 1 between b and c, linear in between. A user profile can be a
-   one-sided ramp.
-3. Derive criterion weights from the Saaty matrix (priority vector).
-4. Aggregate compliance values and weights into one score per room; rank best first.
-5. A stale reading is flagged and never counted as compliant.
+   one-sided ramp. A stale reading is flagged and never counted as compliant.
+4. Aggregate compliance values and weights into one score per room (weighted sum). A criterion without any reading is
+   left out and the other weights are rescaled.
+5. Order best first; rooms with data for less than half of the total weight come after all others. Equal scores share
+   a rank and are ordered by room id.
 
-Pseudocode for the report:
+Pseudocode for the report (code: `pi/app/services/ranking_service.py`):
 
 ```
 rank(request):
-    rooms  = rooms matching request.facilities and request.minSeats
-    rooms  = rooms with a free slot of request.slotLength in request.window
-    w      = priorityVector(request.preference.saatyMatrix)      # or equal weights
+    window  = request window, start moved to now if past, at most 14 days ahead
+    w       = priorityVector(saatyMatrix(request.comparisons))   # equal weights without comparisons
+    result  = []
     for room in rooms:
-        for criterion in criteria:
+        slot = first gap of request.slotLength in the calendar of room within window
+        if room lacks a facility, seats or accessibility, or slot is none: count the reason, continue
+        present = criteria that have a reading in room
+        for criterion in present:
             r = latestReading(room, criterion)
             c[criterion] = 0 if r is stale else compliance(r.value, profile(criterion))
-        score[room] = aggregate(c, w)
-    return rooms sorted by score descending, with c and w per room
+        score   = sum(w[x] * c[x] for x in present) / sum(w[x] for x in present)     # 0 if none present
+        covered = sum(w[x] for x in present) >= 0.5
+        result += (room, slot, score, covered, c)
+    if result is empty: return the reason that removed the most rooms
+    return result sorted by (covered first, score descending, room id), equal scores sharing a rank
 ```
+
+**Slot search.** Walk the events of the room in start order, keeping the earliest moment still free; stop at the first
+gap that is long enough. Events may overlap; one that only touches the slot does not block it.
 
 ### 3.3 Development view
 
@@ -178,9 +189,13 @@ reading is flagged (process view: failure handling). All four views give the sam
 | D14 | PostgreSQL stores readings (indexed by sensor and time), gaps, facilities and events | SQLite, InfluxDB, MongoDB | Relational plus good time-range queries, mature, readable by dashboards | A service to run; about the memory budget of the Pi |
 | D15 | The Pi service, database and broker (if any) run with Docker Compose | systemd, scripts | One command to start, same on a laptop and the Pi | Needs a 64-bit OS image; some extra memory |
 | D16 | Data moves by the rules of [data-flow.md](data-flow.md): the node pushes, the Pi pulls the web services, clients pull from the Pi, offline hand-offs go through the repository | Direct links between components | Clear ownership; no component needs another's code at runtime | The Pi is the hub of every flow |
-| D17 | Comm. B is MQTT over Ethernet: the node publishes one JSON message per cycle to `confortroom/<roomId>/sensors`, a Mosquitto broker runs on the Pi, the Pi subscribes. A USB-serial bridge republishes into the same topics as a fallback. The node has no clock, so the Pi stamps each message with its UTC receive time | HTTP POST from the node, USB serial only, LoRa or BLE | Light, decouples the node from the consumers, the broker's Last Will reports a vanished node, one input path for both transports | QoS 0 gives the node no acknowledgement; losses show in the `seq` counter. The broker is anonymous on the closed lab network until the security work (#7) |
+| D17 | Comm. B is MQTT over Ethernet: the node publishes one JSON message per cycle to `confortroom/<roomId>/sensors`, a Mosquitto broker runs on the Pi, the Pi subscribes. A USB-serial bridge republishes into the same topics as a fallback. The node has no clock, so the Pi stamps each message with its UTC receive time | HTTP POST from the node, USB serial only, LoRa or BLE | Light, decouples the node from the consumers, the broker's Last Will reports a vanished node, one input path for both transports | QoS 0 gives the node no acknowledgement; losses show in the `seq` counter. The broker is anonymous on the closed lab network until the Pi set-up ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)) |
 | D18 | Sound is a relative loudness in % and light a raw 0 to 1023 value, as the hardware delivers; both are converted to dB and lux only if calibrated later. Air quality is a raw 0 to 1023 index, never CO2 | Claim dB and lux without calibration | Honest units; the report states what is measured | The criteria for sound, light and air quality are relative or placeholders, not regulation-based |
 | D19 | Browsers may call the API only from listed origins (`CORS_ORIGINS`); demo mode allows the usual local dev servers; never a wildcard | Allow every origin | UIs on another port work without opening the API to every site | Production must set the list explicitly |
+| D20 | The ranking scores the current readings with a weighted sum and AHP weights; missing criteria are rescaled away, and rooms measured for less than half the weight are listed last ([#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5), [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64): a veto follows only if the criteria give a defensible limit; occupancy-based prediction is a Release I stretch). No room is called free while the bookings were never read | TOPSIS; predicted values per slot; counting missing data as 0; rescaling alone | Explainable, contributions add up to the score; a room with one good sensor cannot win | A bad value can be offset by good ones; a slot in two days is judged by today's air |
+| D21 | The admin logs in and gets a JWT (PyJWT, HS256, secret from the environment, 1 h, no refresh); one admin account whose Argon2id hash comes from the environment; only routes marked `bearerAuth` require the token, the rest stays public; checks are off in simulator mode (`AUTH_ENABLED`) ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7), [security.md](components/frontend-admin/security.md)) | JWT for every client; HTTP basic auth; RS256 | Meets the JWT bonus without extra infrastructure; keeps D11; one secret to manage; third-party tokens can be added with the same mechanism | No server-side revocation; on plain HTTP the password and token are readable on the lab network |
+| D22 | Comm. C and D are REST with JSON over HTTP, pulled by the Pi; the calendar service follows a subset of Google Calendar v3 ([#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2)) | MQTT, webhooks, CalDAV | Same stack as Comm. E; no inbound port on the Pi; the adapter could later point at a real agenda | The Pi polls; deleted rooms are not removed on the Pi |
+| D23 | Raw readings are kept 30 days, then reduced to hourly minimum, mean and maximum ([#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65)) | Keep everything; delete old data | Bounded storage on the microSD card, long history stays plottable | A retention job and one more table |
 
 ### 4.2 Deviations and known risks we accept
 
@@ -188,11 +203,17 @@ reading is flagged (process view: failure handling). All four views give the sam
 |---|---|---|
 | The Pi is a single point of failure | No data and no rankings while it is down | Restart policy, runbook, simulator for development |
 | MQTT QoS 0, no buffer in the node | Readings sent while the Pi or broker is down are lost | Message counter and sensor gaps make the loss visible |
-| The broker accepts anonymous clients | Anyone on the same network can publish false readings and so change a ranking | Closed lab network only; broker authentication belongs to the security work ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)) |
-| History routes are open | Anyone on the network can read sensor history | One authentication hook is ready ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)); no personal data in any response (NFR5) |
+| The broker accepts anonymous clients | Anyone on the same network can publish false readings and so change a ranking | Closed lab network only; broker authentication belongs to the Pi set-up ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)) |
+| Plain HTTP between browsers and the Pi (D21) | The admin password and token can be read on the lab network | Closed network, 1 h tokens; Tailscale encrypts remote access; HTTPS is a stretch goal, a change to the Caddy configuration ([security.md](components/frontend-admin/security.md)) |
+| No server-side token revocation (D21) | A stolen token works until it expires | 1 h lifetime; changing the token secret revokes every token |
+| Failed logins are counted per account, not per IP (D21) | Someone on the network can block the admin's login for a minute | Closed network; a valid token keeps working; behind Caddy the caller's address is not reliable |
 | The Pi has no real-time clock | On a network without internet access the clock can be wrong after a power loss, and so are all timestamps | Demo network must reach an NTP server, or the clock is set by hand before the demo |
-| Facilities and calendar come from a built-in mock | Rankings would use invented rooms and lectures until the real services are connected | Adapter for the web services ([#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2)) |
+| Without the service addresses, facilities and calendar come from a built-in mock | Rankings would use invented rooms and lectures | Set both addresses for the demo; the Pi logs a warning otherwise |
+| The calendar service is unreachable before the first successful sync | The ranking is empty (`calendar_unknown`) | `/health` reports `degraded`; the next sync recovers |
+| The facilities data has no accessibility flag | The accessible-room filter returns nothing with real data | Asked of the web services owner ([#24](https://github.com/Lem0n3de8/IOT-Group-2/issues/24)) |
 | One reading is one database connection and commit | Many small writes on a microSD card | Acceptable for the demo; batch per message if the measurements on the Pi require it |
+| Every requested slot is scored with the current readings | The order for a slot tomorrow says how the rooms are now, not how they will be | Say so in the UI; history or prediction is decision [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64) |
+| Comparisons the user skips count as 1 | One strong comparison alone moves the weights less than its value suggests and can exceed the consistency limit | The UI collects every pair or offers presets, and warns above 0.1 |
 | Cheap sensors | Temperature and humidity are coarse (DHT11 class), sound and light are uncalibrated | State accuracy in the report; do not present small score differences as meaningful |
 
 ### 4.3 Conway's law
@@ -210,7 +231,5 @@ contract.
 
 ### 4.4 Open decisions
 
-Tracked as `Decision:` issues. Not decided here: transport of Comm. C and D, criteria and their sources,
-aggregation method (AHP or TOPSIS), boundary between the decision tree and the Pi logic, how future time slots
-are scored (current, historical or predicted conditions), data retention on the Pi, authentication scheme, frontend
-stack.
+Tracked as `Decision:` issues. Not decided here: criteria and their sources, boundary between the decision tree and
+the Pi logic, frontend stack.

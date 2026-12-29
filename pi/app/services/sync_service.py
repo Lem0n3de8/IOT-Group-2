@@ -23,6 +23,7 @@ class SyncService:
         calendar: CalendarSource,
         clock=lambda: datetime.now(UTC),
         window_days: int = 14,
+        history_days: int = 7,
     ) -> None:
         self._rooms, self._facilities, self._calendar, self._clock, self._days = (
             rooms,
@@ -31,8 +32,10 @@ class SyncService:
             clock,
             window_days,
         )
+        self._history = timedelta(days=history_days)  # past bookings, for API 1 and the admin plots
         self.last_error: str | None = None
         self.last_ok_at: datetime | None = None  # last time both sources synced (shown in /health)
+        self.calendar_ok_at: datetime | None = None  # last time the calendar alone was read
 
     def sync(self) -> bool:
         errors: list[str] = []
@@ -42,9 +45,10 @@ class SyncService:
         except Exception as exc:  # keep the last good data
             errors.append(f"facilities: {exc}")
         try:
-            start = self._clock()
-            end = start + timedelta(days=self._days)
+            now = self._clock()
+            start, end = now - self._history, now + timedelta(days=self._days)
             self._rooms.replace_events(self._calendar.fetch(start, end), start, end)
+            self.calendar_ok_at = now
         except Exception as exc:
             errors.append(f"calendar: {exc}")
         self.last_error = "; ".join(errors) or None

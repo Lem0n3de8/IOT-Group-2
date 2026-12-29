@@ -8,6 +8,7 @@ A criterion couples one measured quantity with a default desired profile and the
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 
 from app.domain.models import UNITS, Profile, Quantity
 
@@ -30,6 +31,18 @@ class Criterion:
     basis: str
 
 
+def profile_problem(profile: Profile) -> str | None:
+    """What is wrong with a desired profile, or None. Applies to delivered defaults and to user overrides."""
+    points = [p for p in (profile.a, profile.b, profile.c, profile.d) if p is not None]
+    if not points:
+        return "profile has no values"
+    if not all(isfinite(p) for p in points):
+        return "profile values must be finite numbers"
+    if points != sorted(points):
+        return "profile must satisfy a <= b <= c <= d"
+    return None
+
+
 def validate(criteria: list[Criterion]) -> list[Criterion]:
     """Return the criteria unchanged if valid, otherwise raise ``CriteriaError`` naming the first problem."""
     if not criteria:
@@ -46,9 +59,6 @@ def validate(criteria: list[Criterion]) -> list[Criterion]:
             raise CriteriaError(f"{where}: source is required (NFR12)")
         if c.basis not in BASES:
             raise CriteriaError(f"{where}: basis must be one of {BASES}")
-        points = [p for p in (c.profile.a, c.profile.b, c.profile.c, c.profile.d) if p is not None]
-        if len(points) < 1:
-            raise CriteriaError(f"{where}: profile has no values")
-        if points != sorted(points):
-            raise CriteriaError(f"{where}: profile must satisfy a <= b <= c <= d")
+        if problem := profile_problem(c.profile):
+            raise CriteriaError(f"{where}: {problem}")
     return criteria

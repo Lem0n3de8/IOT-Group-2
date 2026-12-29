@@ -6,11 +6,12 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.services.catalog_service import RoomNotFound
+from app.services.ranking_service import RankingError
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
-        self.status, self.code, self.message = status, code, message
+    def __init__(self, status: int, code: str, message: str, headers: dict[str, str] | None = None) -> None:
+        self.status, self.code, self.message, self.headers = status, code, message, headers
 
 
 def not_implemented(issue: str) -> ApiError:
@@ -20,7 +21,7 @@ def not_implemented(issue: str) -> ApiError:
 def install(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
-        return JSONResponse({"code": exc.code, "message": exc.message}, status_code=exc.status)
+        return JSONResponse({"code": exc.code, "message": exc.message}, status_code=exc.status, headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -39,3 +40,7 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(RoomNotFound)
     async def _room(_: Request, exc: RoomNotFound) -> JSONResponse:
         return JSONResponse({"code": "room_not_found", "message": f"unknown room {exc}"}, status_code=404)
+
+    @app.exception_handler(RankingError)
+    async def _ranking(_: Request, exc: RankingError) -> JSONResponse:
+        return JSONResponse({"code": "invalid_parameter", "message": str(exc)}, status_code=400)

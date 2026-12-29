@@ -61,8 +61,8 @@ the Pi ([deployment view](assets/07-deployment-view.png)).
 The full algorithm the Pi follows is in [comm-c-d-contract.md](comm-c-d-contract.md) section 4. In short:
 
 Sequence diagram of UC9 Synchronise calendar and facilities:
-[09-seq-sync-facilities-calendar.puml](diagrams/09-seq-sync-facilities-calendar.puml) (render with
-`scripts/build-diagrams.sh` into `assets/09-seq-sync-facilities-calendar.png`).
+[13-seq-sync-facilities-calendar.puml](diagrams/13-seq-sync-facilities-calendar.puml) (render with
+`scripts/build-diagrams.sh` into `assets/13-seq-sync-facilities-calendar.png`).
 
 - **Comm. C.** First run `GET /api/v1/rooms`, keep `version` and `ETag`. Then every 15 min
   `GET /api/v1/changes?since=<version>` with `If-None-Match`: `304` nothing changed, `200` apply changed and
