@@ -57,6 +57,9 @@ single input path either way.
 | `confortroom/<roomId>/sensors` | JSON message, every 5 s | node | QoS 0 (the Arduino MQTT library cannot publish QoS 1) |
 | `confortroom/<roomId>/status` | `online` or `offline` | node; `offline` by the broker | Retained. `offline` is the MQTT Last Will, sent by the broker when the node disappears |
 
+The simulated rooms (`tools/demo_publisher.py`, Room_2 to Room_5) use the same topics and messages, every 30 s. Their
+status is `online (demo)` or `offline (demo)`, so demo data can be told apart on the broker.
+
 **Message:** one JSON object per measurement cycle with all quantities.
 Contract: [`sensors/message-schema.json`](../../../sensors/message-schema.json), example:
 
@@ -101,6 +104,9 @@ Details: [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1).
   humidity; I2C for pressure.
 - Comm. B: MQTT over Ethernet with a JSON message per cycle, USB serial bridge as fallback. Agreed in
   [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) (D17, D18) and implemented on the Pi in #72.
+
+- Rooms without hardware are simulated by a separate tool, not by the Arduino (#88): the Uno's flash is 94 % full, and
+  extra rooms on the node would go offline together with it and mix invented values with the real measurements.
 
 ## Contribution to the report
 
