@@ -44,7 +44,7 @@ docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s < ../
 wait_for "sensor message stored" "$API/api/v1/rooms/Room_1/readings/latest" '"temperature"'
 wait_for "room ranked on that message" "$API/api/v1/ranking" '"rank":1,"room":{"id":"Room_1"'
 
-# Admin routes (decision D21) stay closed to users (decision D24): a user account reads rooms but not the history.
+# Admin routes (decision D21) stay closed to users (decision D24): a user account reads rooms but not the sensor status.
 if [ -n "$TOKEN" ]; then
     if [ "$(code "$API/api/v1/sensors/status")" = 401 ]; then echo "ok: admin route needs a token"; else echo "FAILED: admin route is open"; exit 1; fi
     if get "$API/api/v1/sensors/status" | grep -q '"stale"'; then echo "ok: admin token opens the admin route"; else echo "FAILED: admin route"; exit 1; fi
@@ -56,7 +56,7 @@ if [ -n "$TOKEN" ]; then
     if [ "$created" = 201 ]; then
         user_token=$(login "$user" "$password")
         [ "$(code "$API/api/v1/rooms" "$user_token")" = 200 ] && echo "ok: user reads rooms" || { echo "FAILED: user cannot read rooms"; exit 1; }
-        [ "$(code "$API/api/v1/sensors/status" "$user_token")" = 401 ] && echo "ok: user is kept out of the admin routes" || { echo "FAILED: user reaches an admin route"; exit 1; }
+        [ "$(code "$API/api/v1/sensors/status" "$user_token")" = 403 ] && echo "ok: user is kept out of the admin routes" || { echo "FAILED: user reaches an admin route"; exit 1; }
         curl -s --max-time 5 -o /dev/null -X DELETE -H "Authorization: Bearer $TOKEN" "$API/api/v1/users/$user"
     fi
 fi

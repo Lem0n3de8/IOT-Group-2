@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import Container, container, require_admin, require_user
+from app.api.deps import Container, container, require_admin, require_login, require_user
 from app.api.errors import ApiError
 from app.api.schemas import (
     CalendarEventOut,
@@ -64,7 +64,7 @@ def get_latest_readings(roomId: str, c: Container = Depends(container)):
     ]
 
 
-@router.get("/rooms/{roomId}/readings", response_model=list[ReadingSeriesOut], dependencies=[Depends(require_admin)])
+@router.get("/rooms/{roomId}/readings", response_model=list[ReadingSeriesOut], dependencies=[Depends(require_login)])
 def get_readings(
     roomId: str,
     start: Annotated[UtcDatetime, Query(alias="from")],
@@ -85,7 +85,7 @@ def get_readings(
     return ReadingSeriesOut.group(roomId, rows)
 
 
-@router.get("/rooms/{roomId}/gaps", response_model=list[SensorGapOut], dependencies=[Depends(require_admin)])
+@router.get("/rooms/{roomId}/gaps", response_model=list[SensorGapOut], dependencies=[Depends(require_login)])
 def get_sensor_gaps(
     roomId: str,
     start: Annotated[UtcDatetime, Query(alias="from")],

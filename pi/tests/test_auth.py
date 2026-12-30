@@ -30,6 +30,7 @@ AUTH = {"admin_username": "admin", "admin_password_hash": HASH, "jwt_secret": SE
 
 CONTRACT = yaml.safe_load((Path(__file__).parents[1] / "openapi.yaml").read_text())
 NOW = datetime.now(UTC)
+HISTORY = ("/api/v1/rooms/Room_1/readings", "/api/v1/rooms/Room_1/gaps")  # always needs a login
 WINDOW = {"from": (NOW - timedelta(hours=1)).isoformat(), "to": NOW.isoformat()}
 
 
@@ -85,11 +86,9 @@ def token_with(**changes):
     return jwt.encode({k: v for k, v in claims.items() if v is not None}, SECRET, algorithm="HS256")
 
 
-def test_the_contract_protects_the_history_routes_and_the_account_list():
+def test_the_contract_keeps_the_sensor_status_and_the_account_list_for_admins():
     assert {path for _, path in protected_routes()} == {
         "/api/v1/users",
-        "/api/v1/rooms/Room_1/readings",
-        "/api/v1/rooms/Room_1/gaps",
         "/api/v1/sensors/status",
     }
 
@@ -118,7 +117,6 @@ BAD_TOKENS = {
     "algorithm none": jwt.encode(jwt.decode(token_with(), options={"verify_signature": False}), None, algorithm="none"),
     "other audience": token_with(aud="comm-cd"),
     "other issuer": token_with(iss="comm-cd"),
-    "no admin role": token_with(roles=["client"]),
     "roles not a list": token_with(roles="admin"),
     "no expiry": token_with(exp=None),
     "not a JWT": "not-a-token",
@@ -132,20 +130,32 @@ def test_every_bad_token_gets_the_same_401(client, token):
         assert r.status_code == 401 and r.json()["code"] == "unauthorized"
 
 
+def test_a_valid_token_with_the_wrong_role_is_403(client):
+    """Not 401: the UIs end the session on 401, although logging in again would not help."""
+    cases = [("user", protected_routes()), ("client", protected_routes() + user_routes())]
+    for role, routes in cases:
+        for method, url in routes:
+            r = call(client, method, url, token_with(roles=[role]))
+            assert r.status_code == 403 and r.json()["code"] == "forbidden", (role, url)
+            assert "WWW-Authenticate" not in r.headers
+
+
 @pytest.mark.parametrize(("method", "url"), user_routes())
 def test_user_routes_answer_401_without_a_token(client, method, url):
     r = call(client, method, url)
     assert r.status_code == 401 and r.json()["code"] == "unauthorized"
 
 
+@pytest.mark.parametrize("role", ["user", "admin"])
 @pytest.mark.parametrize(("method", "url"), user_routes())
-def test_user_routes_answer_200_for_an_admin_token(client, method, url):
-    assert call(client, method, url, login(client).json()["token"]).status_code == 200
+def test_user_routes_answer_200_for_both_roles(client, method, url, role):
+    assert call(client, method, url, token_with(roles=[role])).status_code == 200
 
 
 def test_the_contract_lists_the_user_routes():
     assert {path for _, path in user_routes()} == {
         "/api/v1/rooms",
+        *HISTORY,
         "/api/v1/rooms/Room_1/readings/latest",
         "/api/v1/rooms/Room_1/facilities",
         "/api/v1/rooms/Room_1/events",
@@ -171,7 +181,7 @@ def test_only_health_and_the_documentation_need_no_token(client):
 def test_user_routes_are_open_while_the_user_login_is_not_required():
     relaxed = TestClient(create_app(Settings(simulator=True, auth_enabled=True, user_login_required=False, **AUTH)))
     for method, url in user_routes():
-        assert call(relaxed, method, url).status_code == 200, url
+        assert call(relaxed, method, url).status_code == (401 if url in HISTORY else 200), url
     for method, url in protected_routes():
         assert call(relaxed, method, url).status_code == 401, url  # admin routes stay closed
 
@@ -192,7 +202,7 @@ def test_login_returns_a_one_hour_admin_token(client):
     expires = datetime.fromisoformat(body["expiresAt"])
     assert timedelta(minutes=59) < expires - datetime.now(UTC) <= timedelta(hours=1)
     claims = JwtArgon2Auth(SECRET).verify(body["token"])
-    assert claims.subject == "admin" and claims.roles == ("admin",)
+    assert claims.subject == "admin" and claims.roles == ("admin",) and body["role"] == "admin"
 
 
 def test_wrong_password_and_unknown_user_get_the_same_answer(client):
@@ -300,14 +310,14 @@ def test_failures_expire_after_one_minute():
         auth.login("admin", PASSWORD)
     assert blocked.value.retry_after_s == 30
     clock.now += timedelta(seconds=30)
-    token, _ = auth.login("admin", PASSWORD)
+    token = auth.login("admin", PASSWORD).token
     auth.authorize_admin(token)
 
 
 def test_a_token_from_the_service_expires_after_its_lifetime():
     clock = Clock()
     clock.now = NOW - timedelta(hours=2)  # issued two hours ago, so expired by now (real time)
-    token, _ = service(clock).login("admin", PASSWORD)
+    token = service(clock).login("admin", PASSWORD).token
     with pytest.raises(NotAuthorized):
         service(Clock()).authorize_admin(token)
 

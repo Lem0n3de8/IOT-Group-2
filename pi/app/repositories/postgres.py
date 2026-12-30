@@ -266,6 +266,16 @@ class PostgresUserRepository:
             ).fetchall()
         return [User(r[0], r[1], r[2], _utc(r[3])) for r in rows]
 
+    def set_password(self, username: str, password_hash: str) -> bool:
+        with self._db.connect() as conn:
+            return (
+                conn.execute(
+                    "UPDATE app_user SET password_hash = %s WHERE lower(username) = lower(%s)",
+                    (password_hash, username),
+                ).rowcount
+                > 0
+            )
+
     def remove(self, username: str) -> bool:
         with self._db.connect() as conn:
             return conn.execute("DELETE FROM app_user WHERE lower(username) = lower(%s)", (username,)).rowcount > 0

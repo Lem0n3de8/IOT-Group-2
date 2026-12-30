@@ -6,7 +6,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.errors import ApiError
-from app.services.auth_service import AuthService, NotAuthorized
+from app.services.auth_service import AuthService, Forbidden, NotAuthorized
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
 from app.services.gap_service import GapService
@@ -44,6 +44,8 @@ def _check(check, credentials: HTTPAuthorizationCredentials | None) -> None:
     except NotAuthorized as exc:
         # One answer for every reason (missing, malformed, expired, wrongly signed), as D21 says.
         raise ApiError(401, "unauthorized", "missing or invalid token", {"WWW-Authenticate": "Bearer"}) from exc
+    except Forbidden as exc:  # not 401: the UIs end the session on 401, and this token is fine
+        raise ApiError(403, "forbidden", "your account may not use this route") from exc
 
 
 def require_user(
@@ -51,6 +53,18 @@ def require_user(
 ) -> None:
     """Routes for every logged-in person, user or admin (decision D24)."""
     _check(c.auth.authorize_user, credentials)
+
+
+def require_login(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), c: Container = Depends(container)
+) -> None:
+    """As ``require_user``, but ``USER_LOGIN_REQUIRED=0`` does not open it: sensor history (US15)."""
+    _check(c.auth.authorize_login, credentials)
+
+
+def bearer_token(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> str | None:
+    """For a route that acts on the caller's own account; the service checks the token."""
+    return credentials.credentials if credentials else None
 
 
 def require_admin(
