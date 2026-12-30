@@ -15,7 +15,7 @@ without extra infrastructure on the Pi.
 | What | Protected by | Where |
 |---|---|---|
 | Admin routes of API 1 (sensor history, gaps, sensor status) | Admin JWT | This document |
-| Rankings, rooms, facilities, events, criteria | Nothing: public by D11 | |
+| Rankings, rooms, facilities, events, criteria | Nothing today. D24 makes them require a user login; the Pi side is [#98](https://github.com/Lem0n3de8/IOT-Group-2/issues/98) | |
 | Secrets (admin password hash, token secret) | Environment only, never committed (NFR4) | [Secrets](#secrets) |
 | Comm. B (MQTT broker) | Out of scope here | Pi setup, [#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20) |
 | SSH and remote access to the Pi | Keys and Tailscale | [pi/access.md](../pi/access.md) |
@@ -167,7 +167,7 @@ stays public. Same mechanism, no redesign.
 |---|---|
 | HTTP basic auth | Loses the JWT bonus; the browser sends the password on every request |
 | RS256 | Only helps when the server that issues tokens and the one that checks them differ; here they are the same process |
-| JWT for end users | Contradicts D11: rankings are public |
+| JWT for end users | Rejected in D21 because D11 kept rankings public; D24 reverses that and extends this mechanism to users |
 | Token in `localStorage` | Outlives the session and is readable by any script on the page |
 
 ## Checks
