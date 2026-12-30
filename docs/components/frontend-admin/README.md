@@ -16,15 +16,15 @@ end to end with the Pi service ([#45](https://github.com/Lem0n3de8/IOT-Group-2/i
 
   | Route | Used for | Access |
   |---|---|---|
-  | `GET /api/v1/rooms` | Room list and selector | public |
+  | `GET /api/v1/rooms` | Room list and selector | user |
   | `GET /api/v1/sensors/status` | Sensor status table | admin |
   | `GET /api/v1/rooms/{id}/readings?from&to&bucketMinutes` | Plots | admin |
   | `GET /api/v1/rooms/{id}/gaps?from&to` | Shaded disconnection periods | admin |
-  | `GET /api/v1/rooms/{id}/facilities` | Facilities list | public |
-  | `GET /api/v1/rooms/{id}/events?from&to` | Bookings list | public |
+  | `GET /api/v1/rooms/{id}/facilities` | Facilities list | user |
+  | `GET /api/v1/rooms/{id}/events?from&to` | Bookings list | user |
   | `POST /api/v1/auth/login` | Login | public |
 
-- Admin routes get the token as `Authorization: Bearer`. The Pi checks it unless it runs in simulator mode.
+- Every call except the login carries the token as `Authorization: Bearer`; routes marked admin reject a `user` token. The Pi checks it unless it runs in simulator mode.
 - Stories US10 to US14, US17, US18 in [requirements](../../requirements.md).
 
 ## Screens

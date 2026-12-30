@@ -177,7 +177,7 @@ is trusted on the demo machine. It protects the login only if port 8000 is no lo
 The API bonus (option 2 in #7, US17): a `client` role for third parties. `POST /api/v1/auth/token` exchanges a
 `client_id` and `client_secret` for a JWT with `roles: ["client"]`, the same claim shape as the web services'
 tokens. `require_admin()` becomes `require_role(...)`, the history routes accept `admin` or `client`, and the ranking
-stays public. Same mechanism, no redesign.
+stays open to `user` tokens. Same mechanism, no redesign.
 
 ## Rejected
 

@@ -16,7 +16,7 @@ How to run RoomRank on the Raspberry Pi. Getting onto the Pi: [access.md](access
 | `db` | PostgreSQL | not reachable from outside |
 
 The broker accepts anyone ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)) and everything travels as plain
-HTTP: run this on a closed network only. Admin routes need a login (D21).
+HTTP: run this on a closed network only. Every route except `/health`, Swagger and the login needs a token (D21, D24).
 
 ## Start and update
 

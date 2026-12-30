@@ -41,7 +41,7 @@ services when `FACILITIES_URL` and `CALENDAR_URL` are set, and from a built-in m
 |---|---|---|
 | F1 | Messages are lost (QoS 0, no node buffer). An invalid or unsaved value is dropped and logged | The sensor turns stale and a gap is recorded; the ranking flags the room |
 | F2, F3 | The Pi keeps the last good data and retries at the next interval | `/health` shows `degraded` and the last successful sync. The age of the data is **not** yet shown in API answers |
-| F4 to F6 | The Pi returns `400`, `401` or `404` with `{code, message}`, and `501` for the login, which is not built yet; never a partial ranking | The UI shows the error and the reason |
+| F4 to F6 | The Pi returns `400`, `401`, `404` or `429` (too many failed logins) with `{code, message}`; never a partial ranking | The UI shows the error and the reason |
 | F7 | Export is read-only; history requests are bounded (24 h raw, 366 days bucketed) | Nothing in production is affected |
 | F8 | The Pi validates the file at start-up and on change; an invalid change is refused and the previous criteria stay. With no valid file the service does not start | Ranking continues with the previous profiles |
 
@@ -60,5 +60,5 @@ services when `FACILITIES_URL` and `CALENDAR_URL` are set, and from a built-in m
 
 The rules are Grégoire's: [security.md](components/frontend-admin/security.md) (decision D21, [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7)). The Pi
 provides hook points: a route is marked protected in OpenAPI, and a single authentication dependency decides access,
-so changing the scheme does not touch the route code. History routes need an admin token, except in simulator mode
-(see [`pi/openapi.yaml`](../pi/openapi.yaml)).
+so changing the scheme does not touch the route code. Every route except the login, `/health` and Swagger needs a token (decision D24); history, gap, sensor-status and
+account routes need the `admin` role. Simulator mode switches the checks off (see [`pi/openapi.yaml`](../pi/openapi.yaml)).

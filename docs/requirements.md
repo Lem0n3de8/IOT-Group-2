@@ -22,12 +22,12 @@ with a score for each room and the reasons behind it.
 
 ### Situation and assumptions
 
-- One building with a few instrumented rooms (the project uses 3 sample rooms: A, B, C).
+- One building with a few instrumented rooms (the provided data has 5 rooms, `Room_1` to `Room_5`; only `Room_1` has a real sensor node, the others are simulated).
 - Each room has one sensor node (Arduino) reporting to a central Raspberry Pi.
 - The shared university agenda and the room facilities already exist as web services; the team provides or mocks them.
-- Every user logs in before reading rankings or booking (decision D24, [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)); the brief's "publicly available first" applies to the Swagger documentation and is kept in mind for third-party tokens. Until the Pi side is done ([#98](https://github.com/Lem0n3de8/IOT-Group-2/issues/98)) the ranking API stays open.
+- Every user logs in before reading rankings or booking (decision D24, [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)); the brief's "publicly available first" applies to the Swagger documentation and is kept in mind for third-party tokens.
 - Default comfort profiles come from European or national standards; users can adjust them.
-- The system advises, it does not book rooms.
+- The brief asks for a recommendation, not for booking. Booking is an extension: whether and where it is built is open in [#90](https://github.com/Lem0n3de8/IOT-Group-2/issues/90). Until it is decided and built, the system only advises.
 
 ### Deviation from the brief: no CO2 sensor
 
@@ -121,7 +121,7 @@ minimal page; the full UIs arrive in Release I.
 | Monitor the system | Verify input data (US12) | Sensor plots (US10), Disconnection periods (US11), Stale sensors (US14) | Admin login (US13), Room history (US18) |
 | Integrate (APIs) | Input data API (US15) | Ranking API (US16) | Secured API (US17) |
 
-Out of scope for now: room booking, end-user accounts, a native mobile app.
+Out of scope: a native mobile app. Under decision in [#90](https://github.com/Lem0n3de8/IOT-Group-2/issues/90): room booking.
 
 ## 4. Functional requirements
 
@@ -143,7 +143,7 @@ Out of scope for now: room booking, end-user accounts, a native mobile app.
 | FR14 | UI1 lets the user set needs, the time window, criteria importance (Saaty scale) and desired profile, and shows the ranking | US1 to US7 | T6 |
 | FR15 | UI1 has a second tab with the Swagger documentation | US15, US16 | T6 |
 | FR16 | UI2 shows plots of the sensor data over time, disconnection periods, room facilities and calendar events | US10 to US12 | T6 |
-| FR17 | UI2 and the APIs require authentication (JWT) | US13, US17 | T5 (bonus) |
+| FR17 | Every user and the administrator log in; UI1, UI2 and both APIs require a JWT, except the login, `/health` and the Swagger documentation (D21, D24) | US13, US17 | T5 (bonus) |
 | FR18 | The ranking marks a room whose latest reading is stale and does not treat missing data as a good value | US14 | T4 |
 | FR19 | The user can choose a preset that fills in weights and profile | US8 | extra |
 | FR20 | The user can filter for accessible rooms | US9 | extra |
@@ -156,7 +156,7 @@ Out of scope for now: room booking, end-user accounts, a native mobile app.
 | NFR1 | Performance | REST API 2 answers a ranking request in under 2 s for 10 rooms on the Raspberry Pi 4 | Timed API test on the Pi |
 | NFR2 | Reliability | The Pi keeps collecting after a sensor, web service or network outage and resumes without manual restart | Unplug a sensor for 5 min, check recovery and the recorded gap |
 | NFR3 | Reliability | Sensor data is never silently lost: a reading counts only once committed, and missing data is detected (message counter, sensor gaps) and shown. Delivery itself is not guaranteed (MQTT QoS 0) | Integration test with a failing database; unplug test |
-| NFR4 | Security | Admin pages and (when enabled) both APIs reject calls without a valid token with 401; no secret is committed to git | API test; secret scan |
+| NFR4 | Security | Both APIs reject calls without a valid token with 401 and admin routes reject a user token; no secret is committed to git | API test; secret scan |
 | NFR5 | Privacy | Calendar events are exposed with time and room only, no personal names | Contract test on the API response |
 | NFR6 | Usability | A first-time user obtains a ranking in at most 3 interactions with default settings | Usability test with 3 people outside the team |
 | NFR7 | Usability | UI1 is usable on a phone screen and is keyboard accessible | Manual check at 360 px width |
@@ -267,24 +267,24 @@ Owners and stories per component:
 | `frontend/user/` | Charis | US1 to US9, US15, US16 |
 | `frontend/admin/` | Grégoire | US10 to US14, US17 |
 
-Implementation status of the requirements on **2026-12-19**. "Done" means implemented and covered by automated tests,
-not yet verified on the Raspberry Pi with the real sensor node.
+Implementation status of the requirements on **2026-12-30**. "Done" means implemented and covered by automated tests.
+The Pi runs the stack; the real sensor node has been off since 2026-12-20.
 
 | Requirement | Status | What is missing |
 |---|---|---|
-| FR1 collect and store | Done | End-to-end run with the real node and Pi |
-| FR2 facilities and calendar | Done | End-to-end run on the Pi |
+| FR1 collect and store | Done | Ran on the Pi with the real node until 2026-12-20; repeat once the node is back ([#22](https://github.com/Lem0n3de8/IOT-Group-2/issues/22)) |
+| FR2 facilities and calendar | Done | Runs on the Pi against the facilities and calendar services; the calendar holds seeded bookings only |
 | FR3 gaps, FR18 stale flag | Done | |
 | FR4, FR5 profiles | Partial | Compliance, default and per-request profiles work; default thresholds are not yet verified |
 | FR6 Saaty weights, FR7 to FR10, FR12 ranking | Done | Slots are scored with current readings; method to be confirmed ([#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5), [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64)) |
 | FR11 API 1, FR13 Swagger | Done | |
-| FR14, FR15 user interface UI1 | Not started | |
+| FR14, FR15 user interface UI1 | Partial | Room cards with the latest readings only; ranking, preferences, profile editor and the Swagger tab are missing ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37), [#39](https://github.com/Lem0n3de8/IOT-Group-2/issues/39)) |
 | FR16 admin interface UI2 | Done | Plots, disconnection periods, stale sensors, facilities and bookings ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)); unit tests cover the logic, the screens are checked by hand; not yet run on the Pi |
-| FR17 authentication | Done | Admin login and token checks (D21, [security.md](components/frontend-admin/security.md)); tokens for third parties are a stretch goal |
+| FR17 authentication | Done on the Pi | Admin and user accounts, roles and token checks (D21, D24, [security.md](components/frontend-admin/security.md)); login screen in UI1 ([#99](https://github.com/Lem0n3de8/IOT-Group-2/issues/99)) not built, so the Pi runs with `USER_LOGIN_REQUIRED=0` until then; tokens for third parties are a stretch goal |
 | FR19 presets | Not started | |
 | FR20 accessibility filter | Done | |
 | FR21 interval configuration | Partial | One interval for all sensor types |
 | NFR1, NFR11 performance and memory | Not measured on the Pi | A ranking of 10 rooms took about 260 ms on a development laptop |
 | NFR13 bounded storage | Done | Check on the Pi's card after a week of real data |
 | NFR14 time zones | Partial | UTC storage done; UI2 shows Luxembourg time (tested across daylight-saving changes); UI1 to do |
-| NFR15 operability | Partial | Logs and `/health` done; runbook missing |
+| NFR15 operability | Partial | Logs, `/health` and the [runbook](components/pi/runbook.md) done; the power-loss test is not recorded |

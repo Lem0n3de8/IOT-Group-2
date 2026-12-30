@@ -100,7 +100,7 @@ bookings at local office hours.
 | Item | Decision |
 |---|---|
 | Transport | TLS in deployment, terminated by a reverse proxy in front of uvicorn |
-| Read endpoints | Public, as the brief and D11 require |
+| Read endpoints | Public, as the brief asks ("APIs are public first"). D24 closes the Pi's API for users; these two services only hold room facilities and anonymous bookings |
 | Write endpoints | JWT (HS256) bearer token. Facilities `PUT`/`DELETE` need role `facility_admin`; agenda `POST`/`PATCH`/`DELETE` need `calendar_editor`. Missing or invalid token: `401`; wrong role: `403` |
 | Pi client | May send a token with role `pi_client`, so reads can be made private later without changing the Pi |
 | Secrets | No secret in git (NFR4). The secret comes from `COMM_CD_JWT_SECRET`; without it the services use a random per-process secret, so no external token is accepted |
