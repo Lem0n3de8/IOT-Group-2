@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 
 import psycopg
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen
+from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
 
 
 class Database:
@@ -230,3 +230,42 @@ class PostgresGapRepository:
                 (room_id, _utc(end), _utc(start)),
             ).fetchall()
         return [SensorGap(room_id, Quantity(q), _utc(a), _utc(b) if b else None) for q, a, b in rows]
+
+
+class PostgresUserRepository:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def get(self, username: str) -> User | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT username, password_hash, role, created_at FROM app_user WHERE lower(username) = lower(%s)",
+                (username,),
+            ).fetchone()
+        return User(row[0], row[1], row[2], _utc(row[3])) if row else None
+
+    def add(self, user: User) -> bool:
+        with self._db.connect() as conn:
+            # The primary key is case-sensitive, so the same name in another case is looked for first; the unique
+            # index below closes the race between two parallel requests.
+            if conn.execute("SELECT 1 FROM app_user WHERE lower(username) = lower(%s)", (user.username,)).fetchone():
+                return False
+            try:
+                conn.execute(
+                    "INSERT INTO app_user (username, password_hash, role, created_at) VALUES (%s, %s, %s, %s)",
+                    (user.username, user.password_hash, user.role, _utc(user.created_at)),
+                )
+            except psycopg.errors.UniqueViolation:
+                return False
+        return True
+
+    def users(self) -> list[User]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT username, password_hash, role, created_at FROM app_user ORDER BY lower(username)"
+            ).fetchall()
+        return [User(r[0], r[1], r[2], _utc(r[3])) for r in rows]
+
+    def remove(self, username: str) -> bool:
+        with self._db.connect() as conn:
+            return conn.execute("DELETE FROM app_user WHERE lower(username) = lower(%s)", (username,)).rowcount > 0

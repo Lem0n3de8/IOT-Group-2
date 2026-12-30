@@ -5,38 +5,59 @@ set -eu  # every curl has --max-time: a service that accepts and never answers m
 API="${API:-http://localhost:8000}"
 WEB="${WEB:-http://localhost:${WEB_PORT:-80}}"
 
+TOKEN=""
+get() {  # get <curl arguments>: sends the token once there is one (the UI is closed, decision D24)
+    if [ -n "$TOKEN" ]; then curl -fs --max-time 5 -H "Authorization: Bearer $TOKEN" "$@"; else curl -fs --max-time 5 "$@"; fi
+}
+login() {  # login <username> <password>: the token on stdout
+    curl -fs --max-time 5 -H 'Content-Type: application/json' -d "{\"username\":\"$1\",\"password\":\"$2\"}" \
+        "$API/api/v1/auth/login" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p'
+}
+code() {  # code <url> [token]: the HTTP status
+    if [ -n "${2:-}" ]; then curl -s --max-time 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $2" "$1"
+    else curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$1"; fi
+}
+
 wait_for() {  # wait_for <description> <url> <pattern>
     for _ in $(seq 1 60); do
-        if curl -fs --max-time 5 "$2" 2>/dev/null | grep -q "$3"; then
+        if get "$2" 2>/dev/null | grep -q "$3"; then
             echo "ok: $1"
             return 0
         fi
         sleep 1
     done
     echo "FAILED: $1"
-    curl -s --max-time 5 "$2" || true
+    get "$2" || true
     echo
     return 1
 }
 
 wait_for "service up, broker connected" "$API/health" '"mqtt":"connected"'
+# The whole UI is closed (decision D24): rooms and ranking need a token. ADMIN_PASSWORD is the throwaway admin of the run.
+if [ -n "${ADMIN_PASSWORD:-}" ]; then
+    TOKEN=$(login "${ADMIN_USERNAME:-admin}" "$ADMIN_PASSWORD")
+    if [ -n "$TOKEN" ]; then echo "ok: admin login and token"; else echo "FAILED: admin login"; exit 1; fi
+fi
+if [ "$(code "$API/api/v1/rooms")" = 401 ]; then echo "ok: rooms need a token"; elif [ -z "$TOKEN" ]; then :; else echo "FAILED: rooms are open"; exit 1; fi
 wait_for "rooms synced" "$API/api/v1/rooms" '"Room_1"'
 docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s < ../sensors/message-example.json
 wait_for "sensor message stored" "$API/api/v1/rooms/Room_1/readings/latest" '"temperature"'
 wait_for "room ranked on that message" "$API/api/v1/ranking" '"rank":1,"room":{"id":"Room_1"'
 
-# Admin routes (decision D21): closed without a token; with ADMIN_PASSWORD set, a login opens them.
-status=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "$API/api/v1/sensors/status")
-if [ "$status" = 401 ]; then echo "ok: admin route needs a token"; else echo "FAILED: admin route gave $status"; exit 1; fi
-if [ -n "${ADMIN_PASSWORD:-}" ]; then
-    token=$(curl -fs --max-time 5 -H 'Content-Type: application/json' \
-        -d "{\"username\":\"${ADMIN_USERNAME:-admin}\",\"password\":\"$ADMIN_PASSWORD\"}" \
-        "$API/api/v1/auth/login" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
-    if curl -fs --max-time 5 -H "Authorization: Bearer $token" "$API/api/v1/sensors/status" | grep -q '"stale"'; then
-        echo "ok: admin login and token"
-    else
-        echo "FAILED: admin login and token"
-        exit 1
+# Admin routes (decision D21) stay closed to users (decision D24): a user account reads rooms but not the history.
+if [ -n "$TOKEN" ]; then
+    if [ "$(code "$API/api/v1/sensors/status")" = 401 ]; then echo "ok: admin route needs a token"; else echo "FAILED: admin route is open"; exit 1; fi
+    if get "$API/api/v1/sensors/status" | grep -q '"stale"'; then echo "ok: admin token opens the admin route"; else echo "FAILED: admin route"; exit 1; fi
+    user="smoke-user"
+    password="smoke-$(date +%s)-password"
+    created=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+        -d "{\"username\":\"$user\",\"password\":\"$password\"}" "$API/api/v1/users")
+    if [ "$created" = 201 ] || [ "$created" = 409 ]; then echo "ok: user account created"; else echo "FAILED: creating a user gave $created"; exit 1; fi
+    if [ "$created" = 201 ]; then
+        user_token=$(login "$user" "$password")
+        [ "$(code "$API/api/v1/rooms" "$user_token")" = 200 ] && echo "ok: user reads rooms" || { echo "FAILED: user cannot read rooms"; exit 1; }
+        [ "$(code "$API/api/v1/sensors/status" "$user_token")" = 401 ] && echo "ok: user is kept out of the admin routes" || { echo "FAILED: user reaches an admin route"; exit 1; }
+        curl -s --max-time 5 -o /dev/null -X DELETE -H "Authorization: Bearer $TOKEN" "$API/api/v1/users/$user"
     fi
 fi
 wait_for "user interface served" "$WEB/" '<div id="root">'

@@ -51,6 +51,9 @@ class Settings:
     admin_password_hash: str | None = field(default=None, repr=False)  # Argon2id, from tools/hash_password.py
     jwt_secret: str | None = field(default=None, repr=False)  # at least 32 random bytes
     token_ttl_s: int = 3600
+    # Decision D24: every route except /health, login and the documentation needs a user or admin token. Off only
+    # while a front end without login is still in use (USER_LOGIN_REQUIRED=0); has no effect while auth is off.
+    user_login_required: bool = True
     criteria_file: Path = Path(__file__).resolve().parents[2] / "ml" / "criteria.json"  # delivered by Daniel (F8)
     criteria_reload_interval_s: int = 60
     gap_scan_interval_s: int = 30  # how often silent sensors are looked for
@@ -86,6 +89,7 @@ class Settings:
             admin_username=os.environ.get("ADMIN_USERNAME") or None,
             admin_password_hash=os.environ.get("ADMIN_PASSWORD_HASH") or None,
             jwt_secret=os.environ.get("JWT_SECRET") or None,
+            user_login_required=os.environ.get("USER_LOGIN_REQUIRED", "1") != "0",
             stale_factor=float(os.environ.get("STALE_FACTOR", "2")),
             intervals={q: interval for q in Quantity},  # FR21: one knob here; per-sensor values come later
             criteria_file=Path(os.environ.get("CRITERIA_FILE", str(Settings.criteria_file))),

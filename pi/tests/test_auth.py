@@ -33,19 +33,33 @@ NOW = datetime.now(UTC)
 WINDOW = {"from": (NOW - timedelta(hours=1)).isoformat(), "to": NOW.isoformat()}
 
 
-def protected_routes():
-    """Every operation marked bearerAuth in the contract, with a room filled in."""
+def routes_for(roles):
+    """The GET operations of the contract whose ``x-roles`` are exactly ``roles``, with a room filled in."""
     return [
         (method.upper(), path.replace("{roomId}", "Room_1"))
         for path, item in CONTRACT["paths"].items()
         for method, op in item.items()
-        if isinstance(op, dict) and any("bearerAuth" in s for s in op.get("security", []))
+        if isinstance(op, dict)
+        and method == "get"
+        and op.get("x-roles") == roles
+        and any("bearerAuth" in s for s in op.get("security", []))
     ]
+
+
+def protected_routes():
+    """Admin-only reads (decision D21)."""
+    return routes_for(["admin"])
+
+
+def user_routes():
+    """Reads for every logged-in person (decision D24)."""
+    return routes_for(["user", "admin"])
 
 
 def call(client, method, url, token=None, header=None):
     headers = {"Authorization": header or f"Bearer {token}"} if (token or header) else {}
-    return client.request(method, url, params=WINDOW, headers=headers)
+    window = WINDOW if "events" in url or url.endswith(("readings", "gaps")) else None
+    return client.request(method, url, params=window, headers=headers)
 
 
 @pytest.fixture
@@ -71,8 +85,9 @@ def token_with(**changes):
     return jwt.encode({k: v for k, v in claims.items() if v is not None}, SECRET, algorithm="HS256")
 
 
-def test_the_contract_protects_the_three_history_routes():
+def test_the_contract_protects_the_history_routes_and_the_account_list():
     assert {path for _, path in protected_routes()} == {
+        "/api/v1/users",
         "/api/v1/rooms/Room_1/readings",
         "/api/v1/rooms/Room_1/gaps",
         "/api/v1/sensors/status",
@@ -112,9 +127,31 @@ BAD_TOKENS = {
 
 @pytest.mark.parametrize("token", BAD_TOKENS.values(), ids=BAD_TOKENS.keys())
 def test_every_bad_token_gets_the_same_401(client, token):
-    for method, url in protected_routes():
+    for method, url in protected_routes() + user_routes():
         r = call(client, method, url, token)
         assert r.status_code == 401 and r.json()["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize(("method", "url"), user_routes())
+def test_user_routes_answer_401_without_a_token(client, method, url):
+    r = call(client, method, url)
+    assert r.status_code == 401 and r.json()["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize(("method", "url"), user_routes())
+def test_user_routes_answer_200_for_an_admin_token(client, method, url):
+    assert call(client, method, url, login(client).json()["token"]).status_code == 200
+
+
+def test_the_contract_lists_the_user_routes():
+    assert {path for _, path in user_routes()} == {
+        "/api/v1/rooms",
+        "/api/v1/rooms/Room_1/readings/latest",
+        "/api/v1/rooms/Room_1/facilities",
+        "/api/v1/rooms/Room_1/events",
+        "/api/v1/ranking",
+        "/api/v1/criteria",
+    }
 
 
 def test_a_token_within_the_leeway_still_works(client):
@@ -126,14 +163,22 @@ def test_a_non_bearer_header_is_401(client):
     assert call(client, "GET", "/api/v1/sensors/status", header="Basic YWRtaW46eA==").status_code == 401
 
 
-def test_public_routes_need_no_token(client):
-    for url in ("/api/v1/rooms", "/api/v1/ranking", "/api/v1/rooms/Room_1/readings/latest", "/health"):
+def test_only_health_and_the_documentation_need_no_token(client):
+    for url in ("/health", "/openapi.json", "/docs"):
         assert client.get(url).status_code == 200, url
+
+
+def test_user_routes_are_open_while_the_user_login_is_not_required():
+    relaxed = TestClient(create_app(Settings(simulator=True, auth_enabled=True, user_login_required=False, **AUTH)))
+    for method, url in user_routes():
+        assert call(relaxed, method, url).status_code == 200, url
+    for method, url in protected_routes():
+        assert call(relaxed, method, url).status_code == 401, url  # admin routes stay closed
 
 
 def test_routes_are_open_while_checks_are_off():
     open_client = TestClient(create_app(Settings(simulator=True, auth_enabled=False, **AUTH)))
-    for method, url in protected_routes():
+    for method, url in protected_routes() + user_routes():
         assert call(open_client, method, url).status_code == 200
 
 
@@ -240,7 +285,7 @@ class Clock:
 
 
 def service(clock):
-    return AuthService(JwtArgon2Auth(SECRET), Settings(auth_enabled=True, **AUTH), clock)
+    return AuthService(JwtArgon2Auth(SECRET), Settings(auth_enabled=True, **AUTH), clock=clock)
 
 
 def test_failures_expire_after_one_minute():
@@ -280,7 +325,12 @@ def test_swagger_protects_the_same_routes_as_the_contract():
         "bearerFormat": "JWT",
     }
     in_app = {(m.upper(), p) for p, item in spec["paths"].items() for m, op in item.items() if op.get("security")}
-    in_contract = {(m, p.replace("Room_1", "{roomId}")) for m, p in protected_routes()}
+    in_contract = {
+        (m.upper(), p)
+        for p, item in CONTRACT["paths"].items()
+        for m, op in item.items()
+        if isinstance(op, dict) and op.get("security")
+    }
     assert in_app == in_contract
 
 

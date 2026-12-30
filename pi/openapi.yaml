@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: RoomRank API
-  version: 0.4.0-draft
+  version: 0.5.0-draft
   description: |
     Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
     against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
@@ -18,10 +18,13 @@ info:
     Conventions: JSON only, timestamps are ISO 8601 in UTC, quantities use the units of the `Quantity` schema.
     Calendar events never contain personal names.
 
-    Access (decision D21): ranking, criteria, rooms, facilities, events and latest readings are public. History
-    routes (readings over a period, gaps, sensor status) are admin-only: they need the JWT from `POST
-    /api/v1/auth/login` as `Authorization: Bearer <token>`. The check is on unless the service runs in simulator
-    mode (`AUTH_ENABLED`). Tokens last one hour, without a refresh route: the admin logs in again.
+    Access (decisions D21 and D24): the system is closed. Every route except `/health`, the documentation and
+    `POST /api/v1/auth/login` needs a token from that login as `Authorization: Bearer <token>`. Users and admins may
+    use the ranking, criteria, rooms, facilities, events and latest readings; the history routes (readings over a
+    period, gaps, sensor status) and the account routes are admin-only. Each operation lists the roles allowed in
+    `x-roles`. The checks are on unless the service runs in simulator mode (`AUTH_ENABLED`); `USER_LOGIN_REQUIRED=0`
+    switches off only the user check while a front end has no login yet. Tokens last one hour, without a refresh
+    route: the person logs in again.
 
     CORS: if the UIs are served from another origin than the Pi, the Pi must allow it (depends on decision #10).
 servers:
@@ -61,7 +64,11 @@ paths:
       tags: [API 1 - Input data]
       summary: List rooms
       operationId: listRooms
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '200':
           description: All instrumented rooms
           content:
@@ -74,6 +81,7 @@ paths:
       tags: [API 1 - Input data]
       summary: Sensor values of a room over a period
       operationId: getReadings
+      x-roles: [admin]
       security:
         - bearerAuth: []
       parameters:
@@ -109,9 +117,13 @@ paths:
       tags: [API 1 - Input data]
       summary: Latest value per quantity, with a stale flag
       operationId: getLatestReadings
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RoomId'
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '200':
           description: Latest reading of each quantity
           content:
@@ -125,6 +137,7 @@ paths:
       tags: [API 1 - Input data]
       summary: Periods in which a sensor was disconnected
       operationId: getSensorGaps
+      x-roles: [admin]
       security:
         - bearerAuth: []
       parameters:
@@ -146,9 +159,13 @@ paths:
       tags: [API 1 - Input data]
       summary: Facilities of a room
       operationId: getFacilities
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RoomId'
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '200':
           description: Facilities
           content:
@@ -162,11 +179,15 @@ paths:
       tags: [API 1 - Input data]
       summary: Calendar events of a room over a period
       operationId: getEvents
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RoomId'
         - $ref: '#/components/parameters/From'
         - $ref: '#/components/parameters/To'
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '200':
           description: Events, earliest first. Time and room only.
           content:
@@ -181,6 +202,7 @@ paths:
       tags: [API 1 - Input data]
       summary: Which sensors are stale right now
       operationId: getSensorStatus
+      x-roles: [admin]
       security:
         - bearerAuth: []
       responses:
@@ -221,6 +243,9 @@ paths:
         **`400` also for** an unknown criterion, a criterion compared with itself, comparisons that contradict each
         other, values outside 1/9 to 9, or a profile that is not ordered a <= b <= c <= d.
       operationId: getRanking
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
       parameters:
         - name: facility
           in: query
@@ -260,6 +285,7 @@ paths:
           description: Only rooms marked accessible (extra feature).
           schema: { type: boolean }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '200':
           description: Ranking, best first. Empty `rooms` explains itself in `emptyReason`.
           content:
@@ -272,7 +298,11 @@ paths:
       summary: Criteria and their default desired profiles
       description: Lets a client draw the profile editor and show the source of every threshold.
       operationId: listCriteria
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '200':
           description: One entry per criterion
           content:
@@ -283,11 +313,12 @@ paths:
   /api/v1/auth/login:
     post:
       tags: [Auth]
-      summary: Admin login
+      summary: Login (user or admin)
       description: |
-        Returns a token valid for one hour. There is no refresh route; the admin logs in again when it expires.
-        A wrong username and a wrong password get the same answer. After 5 failed logins within a minute, every
-        login is refused with `429` until the oldest failure is a minute old.
+        Returns a token valid for one hour for a stored account or the administrator of the environment. There is no refresh route; the person logs in again when it expires.
+        A wrong username and a wrong password get the same answer. After 5 failed logins of one username within a
+        minute (or 100 failed logins of any name), the login is refused with `429` until the oldest failure is a
+        minute old.
       operationId: login
       requestBody:
         required: true
@@ -332,6 +363,78 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/users:
+    get:
+      tags: [Auth]
+      summary: List the accounts
+      description: The accounts in the database. The administrator of the environment (D21) is not listed.
+      operationId: listUsers
+      x-roles: [admin]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Accounts ordered by username
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Auth]
+      summary: Create an account
+      description: |
+        The password is stored only as an Argon2id hash. A deleted or changed account keeps working until its token
+        expires (one hour, no revocation, D21).
+      operationId: createUser
+      x-roles: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewUser' }
+      responses:
+        '201':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400':
+          description: Invalid username, password or role (code `invalid_account`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: The username is taken (code `account_exists`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '501':
+          description: Authentication is not configured (code `login_unavailable`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/users/{username}:
+    delete:
+      tags: [Auth]
+      summary: Delete an account
+      operationId: deleteUser
+      x-roles: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -384,6 +487,20 @@ components:
         (photoresistor, higher is brighter; not lux), pressure in hPa, airQuality as `index (0-1023)` (higher is
         worse; relative to the sensor; not CO2, never ppm). `co2` in ppm exists only if a CO2 sensor is added;
         the current hardware has none.
+    NewUser:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 64, pattern: '^[A-Za-z0-9._@-]+$' }
+        password: { type: string, format: password, minLength: 12, maxLength: 1024 }
+        role: { type: string, enum: [user, admin], default: user }
+    User:
+      type: object
+      required: [username, role, createdAt]
+      properties:
+        username: { type: string }
+        role: { type: string, enum: [user, admin] }
+        createdAt: { type: string, format: date-time }
     Error:
       type: object
       required: [code, message]

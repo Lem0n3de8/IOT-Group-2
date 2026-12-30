@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen
+from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
 
 
 class ReadingRepository(Protocol):
@@ -51,3 +51,16 @@ class RoomRepository(Protocol):
 
     def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
         """Upsert from the calendar sync (F3) for the synced window."""
+
+
+class UserRepository(Protocol):
+    def get(self, username: str) -> User | None: ...
+
+    def add(self, user: User) -> bool:
+        """Store the user. False, and nothing stored, if the username is taken (compared without case)."""
+
+    def users(self) -> list[User]:
+        """All users, ordered by username."""
+
+    def remove(self, username: str) -> bool:
+        """True if the user existed."""

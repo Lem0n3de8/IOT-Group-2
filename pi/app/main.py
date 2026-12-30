@@ -17,9 +17,20 @@ from app.adapters.web_sources import HttpCalendar, HttpFacilities
 from app.api import errors, routes_auth, routes_input, routes_ranking
 from app.api.deps import Container
 from app.config import Settings
-from app.repositories.memory import MemoryGapRepository, MemoryReadingRepository, MemoryRoomRepository
+from app.repositories.memory import (
+    MemoryGapRepository,
+    MemoryReadingRepository,
+    MemoryRoomRepository,
+    MemoryUserRepository,
+)
 from app.repositories.migrate import migrate
-from app.repositories.postgres import Database, PostgresGapRepository, PostgresReadingRepository, PostgresRoomRepository
+from app.repositories.postgres import (
+    Database,
+    PostgresGapRepository,
+    PostgresReadingRepository,
+    PostgresRoomRepository,
+    PostgresUserRepository,
+)
 from app.scheduler import every
 from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
@@ -49,14 +60,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.database_url:
         database = Database(settings.database_url)
         migrate(database)  # fails fast if the database is unreachable or a migration was edited
-        readings, rooms, gap_repo = (
+        readings, rooms, gap_repo, user_repo = (
             PostgresReadingRepository(database),
             PostgresRoomRepository(database),
             PostgresGapRepository(database),
+            PostgresUserRepository(database),
         )
     else:
         logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
         readings, rooms, gap_repo = MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()
+        user_repo = MemoryUserRepository()
     # One day more than the ranking may ask for, so the far end is already known between two syncs.
     sync = SyncService(rooms, *sources(settings), window_days=settings.calendar_days + 1)
     gaps = GapService(readings, gap_repo, settings)
@@ -72,7 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         calendar_read=lambda: sync.calendar_ok_at is not None,
     )
     # Fails fast on a half or invalid configuration (decision D21).
-    auth = AuthService(JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None, settings)
+    auth = AuthService(JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None, settings, user_repo)
     container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth)
 
     if settings.simulator:  # demo data without hardware (decision D6)

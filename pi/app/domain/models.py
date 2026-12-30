@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
@@ -84,3 +84,13 @@ class SensorSeen:
     room_id: str
     quantity: Quantity
     last_seen: datetime
+
+
+@dataclass(frozen=True)
+class User:
+    """A person who may log in (decision D24). ``password_hash`` is an Argon2id hash, never the password."""
+
+    username: str
+    password_hash: str = field(repr=False)
+    role: str
+    created_at: datetime
