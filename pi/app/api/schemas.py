@@ -154,12 +154,18 @@ class RoomScoreOut(BaseModel):
         )
 
 
+class ExcludedRoomOut(BaseModel):
+    room: RoomOut
+    reasons: list[Literal["facility", "seats", "accessible", "calendar"]]
+
+
 class RankingOut(BaseModel):
     generatedAt: datetime
     weights: dict[str, float]
     consistencyRatio: float
     rooms: list[RoomScoreOut]
     emptyReason: str | None
+    excluded: list[ExcludedRoomOut]
 
     @staticmethod
     def of(r: Ranking) -> RankingOut:
@@ -169,6 +175,7 @@ class RankingOut(BaseModel):
             consistencyRatio=r.consistency_ratio,
             rooms=[RoomScoreOut.of(s) for s in r.rooms],
             emptyReason=r.empty_reason,
+            excluded=[ExcludedRoomOut(room=RoomOut.of(x.room), reasons=list(x.reasons)) for x in r.excluded],
         )
 
 

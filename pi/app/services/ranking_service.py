@@ -73,12 +73,19 @@ class RoomScore:
 
 
 @dataclass(frozen=True)
+class ExcludedRoom:
+    room: Room
+    reasons: tuple[str, ...]  # every filter the room failed, in the order of FILTERS
+
+
+@dataclass(frozen=True)
 class Ranking:
     generated_at: datetime
     weights: dict[str, float]
     consistency_ratio: float  # above 0.1 the comparisons contradict each other too much
     rooms: tuple[RoomScore, ...]
     empty_reason: str | None
+    excluded: tuple[ExcludedRoom, ...] = ()
 
 
 class RankingService:
@@ -110,7 +117,7 @@ class RankingService:
         rooms = self._rooms.rooms()
         if rooms and not self._calendar_known(rooms, now):
             return Ranking(now, weights, ratio, (), "calendar_unknown")
-        removed: Counter[str] = Counter()
+        excluded: list[ExcludedRoom] = []
         scores = []
         for room in rooms:
             failed = self._failed_filters(room, request)
@@ -119,14 +126,17 @@ class RankingService:
             if slot is None:
                 failed.append("calendar")
             if failed:
-                removed.update(failed)
+                excluded.append(ExcludedRoom(room, tuple(failed)))
             else:
                 scores.append(self._score(room, slot, criteria, weights))
 
         reason = None
         if not scores:
+            removed = Counter(why for x in excluded for why in x.reasons)
             reason = max(FILTERS, key=lambda f: removed[f]) if rooms else "no_rooms"
-        return Ranking(now, weights, ratio, self._order(scores), reason)
+        return Ranking(
+            now, weights, ratio, self._order(scores), reason, tuple(sorted(excluded, key=lambda x: x.room.id))
+        )
 
     def _calendar_known(self, rooms: list[Room], now: datetime) -> bool:
         """Without a single booking ever read, an empty calendar means "unknown", not "free"."""
