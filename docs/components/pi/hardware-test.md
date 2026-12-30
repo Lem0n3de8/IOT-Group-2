@@ -49,4 +49,4 @@ Also note how warm or loud the room was compared with what the sensors said; it 
 ## Remote access
 
 The team reaches the Pi over Tailscale: [access.md](access.md). Do not forward SSH,
-port 8000 or port 1883 from the home router: the broker accepts anyone and the history routes have no login.
+port 8000 or port 1883 from the home router: the broker accepts anyone and the Pi's routes are open while `USER_LOGIN_REQUIRED=0` is set.

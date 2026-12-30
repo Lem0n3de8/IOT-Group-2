@@ -102,6 +102,9 @@ Details: [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1).
 - Comm. B: MQTT over Ethernet with a JSON message per cycle, USB serial bridge as fallback. Agreed in
   [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) (D17, D18) and implemented on the Pi in #72.
 
+- The node is switched on on request, not all the time. The Uno's flash is about 94 % full, so an extra sensor for alerts
+  must do without a large library ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)).
+
 ## Contribution to the report
 
 - Protocol choice for Comm. A and B with the reasons above: MQTT is light, decouples the node from the

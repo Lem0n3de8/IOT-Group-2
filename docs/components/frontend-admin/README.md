@@ -5,6 +5,7 @@
 ## Scope
 
 Administrator dashboard: sensor plots, disconnection periods, stale sensors, room facilities and calendar events. Login and API security (JWT).
+Planned: week calendar of all bookings ([#89](https://github.com/Lem0n3de8/IOT-Group-2/issues/89)), accounts and overall look ([#97](https://github.com/Lem0n3de8/IOT-Group-2/issues/97)), room editing ([#91](https://github.com/Lem0n3de8/IOT-Group-2/issues/91)), alerts ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)).
 
 **State on 2026-12-21:** first version of the dashboard ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)),
 built and tested against the Pi simulator, not yet against the Pi with real sensors. Admin login with a token works
@@ -16,16 +17,16 @@ end to end with the Pi service ([#45](https://github.com/Lem0n3de8/IOT-Group-2/i
 
   | Route | Used for | Access |
   |---|---|---|
-  | `GET /api/v1/rooms` | Room list and selector | public |
+  | `GET /api/v1/rooms` | Room list and selector | user |
   | `GET /api/v1/sensors/status` | Sensor status table | admin |
   | `GET /api/v1/rooms/{id}/readings?from&to&bucketMinutes` | Plots | admin |
   | `GET /api/v1/rooms/{id}/gaps?from&to` | Shaded disconnection periods | admin |
-  | `GET /api/v1/rooms/{id}/facilities` | Facilities list | public |
-  | `GET /api/v1/rooms/{id}/events?from&to` | Bookings list | public |
+  | `GET /api/v1/rooms/{id}/facilities` | Facilities list | user |
+  | `GET /api/v1/rooms/{id}/events?from&to` | Bookings list | user |
   | `POST /api/v1/auth/login` | Login | public |
 
-- Admin routes get the token as `Authorization: Bearer`. The Pi checks it unless it runs in simulator mode.
-- Stories US10 to US14, US17, US18 in [requirements](../../requirements.md).
+- Every call except the login carries the token as `Authorization: Bearer`; routes marked admin reject a `user` token. The Pi checks it unless it runs in simulator mode.
+- Stories US10 to US14, US18, US19 and US26 to US28 in [requirements](../../requirements.md).
 
 ## Screens
 
@@ -80,7 +81,7 @@ yet: run the tests locally before a pull request.
 
 ## Decisions
 
-Authentication: D21, [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7), rules in [security.md](security.md). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
+Authentication: D21 and D24, booking rules: D25, rules in [security.md](security.md). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
 
 ## Contribution to the report
 

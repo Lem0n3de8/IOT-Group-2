@@ -121,7 +121,11 @@ Parameters of `GET /calendars/{id}/events`:
 | `showDeleted` | Include cancelled events in a window query |
 | `orderBy` | `startTime` (default order) or `updated` |
 
-## 4. Sync algorithm the Pi follows
+## 4. Sync algorithm
+
+**What the Pi does today** is simpler: it reads all rooms at most every 15 min and the whole calendar window (7 days back,
+15 days ahead) every 5 min, and replaces its copy. With five rooms this is enough and leaves no sync state that can go
+wrong. The incremental algorithm below is what the services support for more rooms.
 
 The consumer in [webservices/tests/test_consumer_contract.py](../webservices/tests/test_consumer_contract.py) is a
 minimal reference implementation of these steps and is run by the test suite.
@@ -166,7 +170,7 @@ minimal reference implementation of these steps and is run by the test suite.
 | ID | Expectation | From |
 |---|---|---|
 | R1 | Outbound HTTP(S) from the Pi to both services; nothing reaches into the Pi | Pi, network |
-| R2 | The Pi clock is synchronised with NTP (windows and data age depend on it) | Pi (raspberry-pi.md) |
+| R2 | The Pi clock is synchronised with NTP (windows and data age depend on it) | Pi ([hardware.md](components/pi/hardware.md)) |
 | R3 | The Pi polls no faster than the periods in section 4 | Pi sync |
 | R4 | The Pi follows `410` by a full sync and does not retry the same token or version | Pi sync |
 | R5 | Write tokens are issued with the shared secret `COMM_CD_JWT_SECRET` (later by an identity provider), roles `facility_admin` and `calendar_editor` | Security (UI2 owner) |
@@ -177,5 +181,5 @@ minimal reference implementation of these steps and is run by the test suite.
 
 | Item | Value |
 |---|---|
-| Rooms | 5, from `webservices/data/room_facilities_data.json` (the demo uses 3 of them, see requirements.md) |
+| Rooms | 5, from `webservices/data/room_facilities_data.json` (one with a real sensor node, see requirements.md) |
 | Bookings | Deterministic per room and day, weekdays only, between 08:00 and 20:00 building time (`COMM_CD_SEED_TZ`). They cover the sensor period 2024-10-29 to 2024-11-05 and the next 14 days from the service's first start |
