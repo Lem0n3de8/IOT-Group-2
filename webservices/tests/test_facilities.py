@@ -37,9 +37,11 @@ def test_accessible_key_is_a_room_attribute_not_a_facility():
     assert RoomInput.from_raw({"seating_capacity": 4}).accessible is False
 
 
-def test_provided_file_rooms_default_to_not_accessible():
+def test_provided_file_marks_accessible_rooms():
     rooms = load_facilities_file(config.FACILITIES_FILE)
-    assert not any(room.accessible for room in rooms.values())
+    assert {name for name, room in rooms.items() if room.accessible} == {
+        "Room_1", "Room_2", "Room_3", "Room_4"}
+    assert not any(f.type == "accessible" for room in rooms.values() for f in room.facilities)
 
 
 def test_strip_trailing_commas_leaves_strings_alone():
@@ -60,7 +62,7 @@ def test_list_rooms_headers_and_links(fac_client):
     assert set(room) == {"id", "name", "capacity", "accessible", "facilities", "version",
                          "updated", "links"}
     assert room["name"] == "Room_1" and room["capacity"] == 62
-    assert room["accessible"] is False
+    assert room["accessible"] is True
     assert room["updated"].endswith("Z")
     assert room["links"] == {"self": "/api/v1/rooms/Room_1",
                              "facilities": "/api/v1/rooms/Room_1/facilities",
@@ -123,21 +125,27 @@ def test_put_changes_etag_and_delta(fac_client, admin_headers):
     assert delta["deleted"] == []
 
 
-def test_put_accessible_and_filter_rooms(fac_client, admin_headers):
-    r = fac_client.put("/api/v1/rooms/Room_4", json={**NEW_FAC, "accessible": True},
-                       headers=admin_headers)
-    assert r.status_code == 200 and r.json()["accessible"] is True
-    assert fac_client.get("/api/v1/rooms/Room_4").json()["accessible"] is True
-
+def test_filter_rooms_by_seeded_accessible_flag(fac_client):
     only = fac_client.get("/api/v1/rooms", params={"accessible": "true"}).json()["rooms"]
-    assert [room["id"] for room in only] == ["Room_4"]
+    assert [room["id"] for room in only] == ["Room_1", "Room_2", "Room_3", "Room_4"]
     others = fac_client.get("/api/v1/rooms", params={"accessible": "false"}).json()["rooms"]
-    assert [room["id"] for room in others] == ["Room_1", "Room_2", "Room_3", "Room_5"]
+    assert [room["id"] for room in others] == ["Room_5"]
     assert len(fac_client.get("/api/v1/rooms").json()["rooms"]) == 5
 
+
+def test_put_accessible_and_filter_rooms(fac_client, admin_headers):
+    r = fac_client.put("/api/v1/rooms/Room_5", json={**NEW_FAC, "accessible": True},
+                       headers=admin_headers)
+    assert r.status_code == 200 and r.json()["accessible"] is True
+    assert fac_client.get("/api/v1/rooms/Room_5").json()["accessible"] is True
+
+    only = fac_client.get("/api/v1/rooms", params={"accessible": "true"}).json()["rooms"]
+    assert [room["id"] for room in only] == ["Room_1", "Room_2", "Room_3", "Room_4", "Room_5"]
+    assert fac_client.get("/api/v1/rooms", params={"accessible": "false"}).json()["rooms"] == []
+
     # a PUT without the flag resets it to false (PUT replaces the whole room)
-    fac_client.put("/api/v1/rooms/Room_4", json=NEW_FAC, headers=admin_headers)
-    assert fac_client.get("/api/v1/rooms/Room_4").json()["accessible"] is False
+    fac_client.put("/api/v1/rooms/Room_5", json=NEW_FAC, headers=admin_headers)
+    assert fac_client.get("/api/v1/rooms/Room_5").json()["accessible"] is False
 
 
 def test_create_and_delete_room(fac_client, admin_headers):

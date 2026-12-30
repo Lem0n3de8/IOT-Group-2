@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Comm C \u2013 Room Facilities API",
-    "description": "Web service publishing each room (name, seating capacity) and its facilities as a list of {type, quantity} (video projector, computers, robots...). All timestamps are ISO 8601 UTC. Consumed by the Raspberry Pi with conditional GET (ETag/If-None-Match) and delta sync (`/changes?since=`). Read endpoints are public; write endpoints need a JWT bearer token with role `facility_admin`.",
+    "description": "Web service publishing each room (name, seating capacity, accessibility) and its facilities as a list of {type, quantity} (video projector, computers, robots...). All timestamps are ISO 8601 UTC. Consumed by the Raspberry Pi with conditional GET (ETag/If-None-Match) and delta sync (`/changes?since=`). Read endpoints are public; write endpoints need a JWT bearer token with role `facility_admin`.",
     "version": "1.0.0"
   },
   "paths": {
@@ -33,9 +33,27 @@
           "facilities"
         ],
         "summary": "List Rooms",
-        "description": "All rooms with their facilities.",
+        "description": "All rooms with their facilities, optionally only the (not) accessible ones.",
         "operationId": "list_rooms_api_v1_rooms_get",
         "parameters": [
+          {
+            "name": "accessible",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rooms whose `accessible` flag equals this value",
+              "title": "Accessible"
+            },
+            "description": "Only rooms whose `accessible` flag equals this value"
+          },
           {
             "name": "If-None-Match",
             "in": "header",
@@ -149,7 +167,7 @@
           "facilities"
         ],
         "summary": "Put Room",
-        "description": "Create a room or replace its name, capacity and facilities (role `facility_admin`).",
+        "description": "Create a room or replace its name, capacity, accessibility and facilities (role `facility_admin`).",
         "operationId": "put_room_api_v1_rooms__room_id__put",
         "security": [
           {
@@ -496,6 +514,11 @@
             "title": "Capacity",
             "description": "Number of seats"
           },
+          "accessible": {
+            "type": "boolean",
+            "title": "Accessible",
+            "description": "Whether the room is accessible (step-free access, usable by people with a mobility need); false when unknown"
+          },
           "facilities": {
             "items": {
               "$ref": "#/components/schemas/Facility"
@@ -522,6 +545,7 @@
           "id",
           "name",
           "capacity",
+          "accessible",
           "facilities",
           "version",
           "updated",
@@ -548,6 +572,12 @@
             "minimum": 0.0,
             "title": "Capacity",
             "description": "Number of seats"
+          },
+          "accessible": {
+            "type": "boolean",
+            "title": "Accessible",
+            "description": "Whether the room is accessible (step-free access, usable by people with a mobility need); false when unknown",
+            "default": false
           },
           "facilities": {
             "items": {

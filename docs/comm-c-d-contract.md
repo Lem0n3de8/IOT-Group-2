@@ -39,6 +39,7 @@ Matches `Room` and `Facility` of the [class diagram](diagrams/08-class-diagram.p
   "id": "Room_2",
   "name": "Room_2",
   "capacity": 23,
+  "accessible": true,
   "facilities": [
     {"type": "computers", "quantity": 20},
     {"type": "robots_for_training", "quantity": 10},
@@ -54,6 +55,7 @@ Matches `Room` and `Facility` of the [class diagram](diagrams/08-class-diagram.p
 }
 ```
 
+- `accessible` is `true` when the room has step-free access (FR20, US9); `false` also means unknown.
 - `facilities` is sorted by `type`; each `type` appears at most once. A facility the room does not have is absent.
 - Known types in the data: `videoprojector`, `computers`, `robots_for_training`. New types may appear; the Pi
   must store unknown types rather than reject them.
@@ -62,11 +64,11 @@ Matches `Room` and `Facility` of the [class diagram](diagrams/08-class-diagram.p
 
 | Method and path | Auth | Response |
 |---|---|---|
-| `GET /rooms` | public | `200 {version, rooms: [Room]}` with `ETag: "v<version>"`, `Cache-Control: public, max-age=900`, `Last-Modified`. `304` if `If-None-Match` matches |
+| `GET /rooms[?accessible=true\|false]` | public | `200 {version, rooms: [Room]}`, only rooms with that `accessible` value when the parameter is given, with `ETag: "v<version>"`, `Cache-Control: public, max-age=900`, `Last-Modified`. `304` if `If-None-Match` matches |
 | `GET /rooms/{room_id}` | public | `200 Room` (`ETag: "<room_id>-v<version>"`), `304`, `404` |
 | `GET /rooms/{room_id}/facilities` | public | `200 [Facility]`, `404` |
 | `GET /changes?since={version}` | public | `200 {version, changed: [Room], deleted: [room_id]}`; `304` if `If-None-Match` matches the current ETag; `410` if `since` is newer than the store (store reset) |
-| `PUT /rooms/{room_id}` | `facility_admin` | Body `{name?, capacity, facilities: [Facility]}`. `200 Room` (replaced) or `201 Room` (created); `422` on duplicate types |
+| `PUT /rooms/{room_id}` | `facility_admin` | Body `{name?, capacity, accessible?, facilities: [Facility]}`; `accessible` defaults to `false`. `200 Room` (replaced) or `201 Room` (created); `422` on duplicate types |
 | `DELETE /rooms/{room_id}` | `facility_admin` | `204`, `404` |
 
 Every write increments the store `version`; the changed room carries the new `version`.
@@ -144,7 +146,7 @@ minimal reference implementation of these steps and is run by the test suite.
 - Network error, timeout or `5xx`: keep the last good data, record the failure time so the data's age can be
   shown, and retry with exponential backoff capped at 15 min (process view, architecture section 3.4). The
   first success ends the outage period.
-- Store only what the ranking and REST API 1 need: room, capacity and facilities; event id, room, start, end and
+- Store only what the ranking and REST API 1 need: room, capacity, accessibility and facilities; event id, room, start, end and
   status.
 
 ## 5. What the web services guarantee

@@ -76,6 +76,11 @@
       "title": "Capacity",
       "type": "integer"
     },
+    "accessible": {
+      "description": "Whether the room is accessible (step-free access, usable by people with a mobility need); false when unknown",
+      "title": "Accessible",
+      "type": "boolean"
+    },
     "facilities": {
       "items": {
         "$ref": "#/$defs/Facility"
@@ -101,6 +106,7 @@
     "id",
     "name",
     "capacity",
+    "accessible",
     "facilities",
     "version",
     "updated",
