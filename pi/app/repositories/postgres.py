@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 
 import psycopg
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
+from app.domain.models import Alert, CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
 
 
 class Database:
@@ -230,6 +230,66 @@ class PostgresGapRepository:
                 (room_id, _utc(end), _utc(start)),
             ).fetchall()
         return [SensorGap(room_id, Quantity(q), _utc(a), _utc(b) if b else None) for q, a, b in rows]
+
+
+class PostgresAlertRepository:
+    """At most one active alert per room and cause, guaranteed by a partial unique index (migration 005)."""
+
+    _SELECT = "SELECT id, room_id, source, type, started_at, acknowledged_at, ended_at, closed_by_admin FROM alert"
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    @staticmethod
+    def _alert(r) -> Alert:
+        return Alert(
+            r[0], r[1], r[2], r[3], _utc(r[4]), _utc(r[5]) if r[5] else None, _utc(r[6]) if r[6] else None, r[7]
+        )
+
+    def open(self, room_id: str, source: str, alert_type: str, at: datetime) -> bool:
+        with self._db.connect() as conn:
+            cur = conn.execute(
+                """INSERT INTO alert (room_id, source, type, started_at) VALUES (%s, %s, %s, %s)
+                   ON CONFLICT DO NOTHING""",
+                (room_id, source, alert_type, _utc(at)),
+            )
+            return cur.rowcount > 0
+
+    def end(self, alert_id: int, at: datetime, by_admin: bool = False) -> bool:
+        with self._db.connect() as conn:
+            cur = conn.execute(
+                "UPDATE alert SET ended_at = %s, closed_by_admin = %s WHERE id = %s AND ended_at IS NULL",
+                (_utc(at), by_admin, alert_id),
+            )
+            return cur.rowcount > 0
+
+    def acknowledge(self, alert_id: int, at: datetime) -> None:
+        with self._db.connect() as conn:
+            conn.execute(
+                "UPDATE alert SET acknowledged_at = %s WHERE id = %s AND acknowledged_at IS NULL", (_utc(at), alert_id)
+            )
+
+    def get(self, alert_id: int) -> Alert | None:
+        with self._db.connect() as conn:
+            row = conn.execute(f"{self._SELECT} WHERE id = %s", (alert_id,)).fetchone()
+        return self._alert(row) if row else None
+
+    def active(self, room_id: str | None = None) -> list[Alert]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"{self._SELECT} WHERE ended_at IS NULL AND (%s::text IS NULL OR room_id = %s) ORDER BY started_at, id",
+                (room_id, room_id),
+            ).fetchall()
+        return [self._alert(r) for r in rows]
+
+    def between(self, start: datetime, end: datetime) -> list[Alert]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"{self._SELECT} WHERE started_at < %s AND (ended_at IS NULL OR ended_at > %s)"
+                " ORDER BY started_at DESC, id DESC",
+                (_utc(end), _utc(start)),
+            ).fetchall()
+        return [self._alert(r) for r in rows]
 
 
 class PostgresUserRepository:

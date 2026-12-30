@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.domain.criteria import Criterion
-from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Reading, Room, User
+from app.domain.models import UNITS, Alert, CalendarEvent, Facility, Quantity, Reading, Room, User
 from app.services.ranking_service import Ranking, RoomScore
 
 
@@ -156,7 +156,7 @@ class RoomScoreOut(BaseModel):
 
 class ExcludedRoomOut(BaseModel):
     room: RoomOut
-    reasons: list[Literal["facility", "seats", "accessible", "calendar"]]
+    reasons: list[Literal["alert", "facility", "seats", "accessible", "calendar"]]
 
 
 class RankingOut(BaseModel):
@@ -176,6 +176,32 @@ class RankingOut(BaseModel):
             rooms=[RoomScoreOut.of(s) for s in r.rooms],
             emptyReason=r.empty_reason,
             excluded=[ExcludedRoomOut(room=RoomOut.of(x.room), reasons=list(x.reasons)) for x in r.excluded],
+        )
+
+
+class AlertOut(BaseModel):
+    id: int
+    roomId: str
+    source: Literal["node", "reading"]
+    type: str
+    state: Literal["active", "acknowledged", "closed"]
+    startedAt: datetime
+    acknowledgedAt: datetime | None
+    endedAt: datetime | None
+    closedByAdmin: bool
+
+    @staticmethod
+    def of(a: Alert) -> AlertOut:
+        return AlertOut(
+            id=a.id,
+            roomId=a.room_id,
+            source=a.source,
+            type=a.type,
+            state="closed" if a.ended_at else "acknowledged" if a.acknowledged_at else "active",
+            startedAt=a.started_at,
+            acknowledgedAt=a.acknowledged_at,
+            endedAt=a.ended_at,
+            closedByAdmin=a.closed_by_admin,
         )
 
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 from datetime import UTC, datetime
 
 import paho.mqtt.client as mqtt
@@ -37,6 +38,10 @@ FIELD_TO_QUANTITY = {
     "pressure": Quantity.PRESSURE,
 }
 RAW_FIELD = {Quantity.SOUND: "soundRaw"}  # the uncalibrated reading, kept for diagnostics and calibration
+
+
+ALERT_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
+UNKNOWN_ALERT = "unknown"
 
 
 class MessageRejected(ValueError):
@@ -60,6 +65,14 @@ def parse(payload: bytes, topic_room: str) -> dict:
     return message
 
 
+def alert_type(message: dict) -> str | None:
+    """The danger the node reports, or None. A bad or missing type is still an alert: safety before form."""
+    if message.get("kind", "reading") != "alert":
+        return None
+    kind = message.get("alertType")
+    return kind if isinstance(kind, str) and ALERT_TYPE.fullmatch(kind) else UNKNOWN_ALERT
+
+
 def _number(value: object, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise MessageRejected(f"{field} must be a finite number")
@@ -81,7 +94,6 @@ def to_messages(message: dict, received_at: datetime) -> list[IncomingMessage]:
         if stamp.tzinfo is None:
             raise MessageRejected("timestamp must carry a UTC offset")
         stamp = stamp.astimezone(UTC)
-    kind = message.get("kind", "reading")
     out = []
     for field, quantity in FIELD_TO_QUANTITY.items():
         value = message.get(field)
@@ -98,7 +110,6 @@ def to_messages(message: dict, received_at: datetime) -> list[IncomingMessage]:
                 timestamp=stamp,
                 value=_number(value, field),
                 unit=UNITS[quantity],
-                kind=kind,
                 raw=raw,
             )
         )
@@ -187,7 +198,9 @@ class MqttIngest:
             lost = self._seqs.check(room_id, message.get("seq"))
             if lost:
                 log.warning("room %s: %s", room_id, lost)
-            incoming = to_messages(message, self._clock())
+            now = self._clock()
+            self._handler.report_alert(room_id, alert_type(message), now)  # first: bad readings must not hide it
+            incoming = to_messages(message, now)
         except MessageRejected as exc:
             self.rejected += 1
             log.warning("room %s: message rejected: %s", room_id, exc)

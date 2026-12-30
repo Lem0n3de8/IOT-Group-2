@@ -14,7 +14,6 @@ class IncomingMessage:
 
     ``value`` is already converted and calibrated by the node, in ``unit`` (the node knows its sensor; the Pi stays
     sensor-agnostic). ``raw`` is the uncalibrated sensor reading, optional, for diagnostics and recalibration.
-    ``kind`` is ``"reading"`` or ``"alert"`` (alert is reserved for the emergency module).
     """
 
     room_id: str
@@ -22,7 +21,6 @@ class IncomingMessage:
     timestamp: datetime
     value: float
     unit: str | None
-    kind: str = "reading"
     raw: float | None = None  # not stored yet; keep it in the message so the node can send it from day one
 
 
@@ -36,6 +34,9 @@ class MessageHandler(Protocol):
     """What a sensor transport calls for every message. The Pi acknowledges only after the commit."""
 
     def accept(self, message: IncomingMessage) -> Ack: ...
+
+    def report_alert(self, room_id: str, alert_type: str | None, at: datetime) -> None:
+        """Once per node message: the danger the node reports, or None if everything is normal. Never raises."""
 
 
 class FacilitiesSource(Protocol):

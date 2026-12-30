@@ -32,6 +32,7 @@ def test_migrations_apply_once_and_are_idempotent(db):
         "002_one_open_gap_per_sensor.sql",
         "003_hourly_readings.sql",
         "004_app_user.sql",
+        "005_alert.sql",
     ]
     assert migrate(db) == []
 
