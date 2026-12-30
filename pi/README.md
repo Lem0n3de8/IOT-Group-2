@@ -65,6 +65,19 @@ the environment, other users from the `app_user` table (`POST /api/v1/users`, ad
 With auth on, the service refuses to start if one is missing or invalid. In simulator mode without them, login
 answers `501` and UI2 opens a demo session.
 
+### Alerts (#51)
+
+A node message with `"kind":"alert"` starts an alert, the next message without it ends it. `CRITICAL_LIMITS`, for example
+`temperature:60,airQuality:900`, also raises an alert when a normal reading reaches its limit; it ends below 95 % of the
+limit. Without the variable this second source is off. To try it on the Pi, from `pi/`:
+
+```bash
+sed 's/{/{"kind":"alert","alertType":"gas",/' ../sensors/message-example.json |
+  docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s
+```
+
+The alert stays until the next normal message of Room_1, or until an administrator closes it.
+
 To test against a real broker: `podman run -d -p 127.0.0.1:18830:1883 docker.io/library/eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf`,
 then `MQTT_TEST_HOST=127.0.0.1 MQTT_TEST_PORT=18830 python -m pytest tests/test_mqtt_ingest.py`.
 
@@ -125,8 +138,10 @@ if a change needs an arrow that is not in the list, change the design first, not
 | ingest with validation and ack-after-commit | broker accounts (#20) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
 | MQTT subscriber for Misael's node messages, tested with a real broker (#1) | 403 for a wrong role, role in the login answer, change of password (#93) |
-| admin login, user accounts and token checks on all routes (D21, D24, #45, #98) | booking (#94), emergency module (#51) |
+| admin login, user accounts and token checks on all routes (D21, D24, #45, #98) | booking (#94) |
 | sync service and scheduler, adapters for both web services, simulator that keeps pushing | end-to-end run on the Pi (`docs/components/pi/hardware-test.md`) |
+| reasons for rooms left out of the ranking (#105) | saved preference sets (#105) |
+| emergency alerts from the node and from critical limits (#51) | test with the real emergency sensor; limits (#4) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
 | API 1 routes, contract test, OpenAPI validity, CI workflow | frontend CI and end-to-end smoke test (#36) |

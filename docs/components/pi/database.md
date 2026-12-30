@@ -15,6 +15,7 @@ PostgreSQL (decision D14). The schema is built by the files in `pi/migrations/`;
 | `calendar_event` holds time and room only | No names in the database at all (NFR5) |
 | `source_sync` | Reserved for the age of the last good facilities and calendar data. **Not written yet**: the last sync time lives in memory and is lost on restart |
 | `app_user` with a role and an Argon2id hash | Accounts for the closed UI (D24); the administrator from the environment (D21) is not stored. Names are unique ignoring case. No personal data beyond the name |
+| `alert` with a nullable end | An open row means danger now; ended alerts stay as history. At most one open alert per room and cause (#51) |
 | `timestamptz` everywhere, stored as UTC | NFR14 |
 
 ## Storage budget (NFR13)

@@ -82,13 +82,15 @@ sensor data (data path), UC3 Monitor sensors (admin path) and UC10 Book a room (
 - A **Criterion** (temperature, humidity, sound, light, air quality; CO2 only if a CO2 sensor is added) has a **DesiredProfile**: the default from a standard, or a
   user override. The user's **Preference** is a Saaty pairwise matrix; the weights are derived from it.
 - A **User** logs in with a role and owns **Bookings**. A booking points to a calendar event; the event itself carries no name.
-- An **Alert** belongs to a room and keeps it out of the ranking while it is active.
+- An **Alert** belongs to a room and keeps it out of the ranking while it is active. It ends when the same source
+  reports normal values again. Silence does not end it: a node that goes offline may have failed because of the danger,
+  so an administrator has to close such an alert.
 - A **RankingRequest** produces a **RankingResult** of **RoomScores**, each with the contribution of each criterion.
 
 Scoring rule (from the brief, figure 2):
 
 1. Filter rooms by facilities, seats, accessibility and calendar (a slot of the requested length must be free).
-   With the emergency module, a room with an active alert is removed here too.
+   A room with an active alert is removed here too.
 2. Derive criterion weights from the Saaty matrix (priority vector). Comparisons the user does not give count as 1.
 3. For each room and criterion, map the current reading to a compliance value in [0, 1] with the profile. The profile
    is a trapezoid (a, b, c, d): 0 below a and above d, 1 between b and c, linear in between. A user profile can be a

@@ -22,7 +22,7 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 
 | # | From | To | Data | Initiator | Format and contract | Frequency |
 |---|---|---|---|---|---|---|
-| F1 | Sensor node | Pi | Readings, online/offline status; alerts planned ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)) | Node publishes to the Pi's broker; no acknowledgement | [`sensors/message-schema.json`](../sensors/message-schema.json) over MQTT (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | One message per node every 5 s |
+| F1 | Sensor node | Pi | Readings, online/offline status, alerts (off on the node until the emergency sensor is chosen, [#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)) | Node publishes to the Pi's broker; no acknowledgement | [`sensors/message-schema.json`](../sensors/message-schema.json) over MQTT (Comm. B), decision [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1) | One message per node every 5 s |
 | F2 | Facilities service | Pi | Rooms with seats, accessibility and facilities | Pi pulls | REST/JSON (Comm. C), decision D22 | At most every 15 minutes |
 | F3 | Calendar service | Pi | Events per room and period, time and room only | Pi pulls | REST/JSON (Comm. D), decision D22 | Every 5 minutes |
 | F4 | Pi | UI1 | Ranking, criteria, latest readings, facilities, events | UI1 requests | [`pi/openapi.yaml`](../pi/openapi.yaml) | On user action |

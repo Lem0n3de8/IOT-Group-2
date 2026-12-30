@@ -20,7 +20,7 @@ from app.services.monitoring_service import MonitoringService
 DEFAULT_WINDOW = timedelta(hours=48)  # FR8: the next two days
 CLOCK_TOLERANCE = timedelta(minutes=1)  # a client asking for "from now" arrives slightly in the past
 MIN_COVERAGE = 0.5  # below this share of the total weight a room cannot compete with measured rooms
-FILTERS = ("facility", "seats", "accessible", "calendar")
+FILTERS = ("alert", "facility", "seats", "accessible", "calendar")
 
 
 class RankingError(ValueError):
@@ -103,9 +103,11 @@ class RankingService:
         clock=lambda: datetime.now(UTC),
         calendar_days: int = 14,
         calendar_read: Callable[[], bool] = lambda: True,  # has the calendar source answered since start-up?
+        rooms_in_alert: Callable[[], set[str]] = set,  # rooms with an active alert are never ranked (BR8)
     ) -> None:
         self._rooms, self._monitoring, self._criteria = rooms, monitoring, criteria
         self._calendar_read = calendar_read
+        self._rooms_in_alert = rooms_in_alert
         self._clock, self._calendar_days = clock, calendar_days
 
     def rank(self, request: RankingRequest) -> Ranking:
@@ -118,9 +120,11 @@ class RankingService:
         if rooms and not self._calendar_known(rooms, now):
             return Ranking(now, weights, ratio, (), "calendar_unknown")
         excluded: list[ExcludedRoom] = []
+        in_alert = self._rooms_in_alert()
         scores = []
         for room in rooms:
-            failed = self._failed_filters(room, request)
+            failed = ["alert"] if room.id in in_alert else []
+            failed += self._failed_filters(room, request)
             events: list[CalendarEvent] = self._rooms.events(room.id, start, end)
             slot = first_free_slot(events, start, end, timedelta(minutes=request.slot_minutes))
             if slot is None:
