@@ -7,14 +7,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from app.api import ranking_params
-from app.api.deps import Container, container
+from app.api.deps import Container, container, require_user
 from app.api.schemas import CriterionOut, RankingOut, UtcDatetime
 from app.services.ranking_service import RankingRequest
 
 router = APIRouter(prefix="/api/v1", tags=["API 2 - Ranking"])
 
 
-@router.get("/ranking", response_model=RankingOut)
+@router.get("/ranking", response_model=RankingOut, dependencies=[Depends(require_user)])
 def get_ranking(
     facility: list[str] | None = Query(None, description="Required facility type, or type:minQuantity; repeatable"),
     minSeats: int | None = Query(None, ge=1),
@@ -40,7 +40,7 @@ def get_ranking(
     return RankingOut.of(c.ranking.rank(request))
 
 
-@router.get("/criteria", response_model=list[CriterionOut])
+@router.get("/criteria", response_model=list[CriterionOut], dependencies=[Depends(require_user)])
 def list_criteria(c: Container = Depends(container)):
     """The criteria in use with their default profiles and the source of every threshold (NFR12)."""
     return [CriterionOut.of(x) for x in c.criteria.criteria()]

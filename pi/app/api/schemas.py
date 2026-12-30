@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.domain.criteria import Criterion
-from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Reading, Room
+from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Reading, Room, User
 from app.services.ranking_service import Ranking, RoomScore
 
 
@@ -175,6 +175,22 @@ class RankingOut(BaseModel):
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=1024)  # bounded: every login costs one Argon2 check
+
+
+class UserIn(BaseModel):
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=1024)
+    role: Literal["user", "admin"] = "user"
+
+
+class UserOut(BaseModel):
+    username: str
+    role: Literal["user", "admin"]
+    createdAt: datetime
+
+    @staticmethod
+    def of(user: User) -> UserOut:
+        return UserOut(username=user.username, role=user.role, createdAt=user.created_at)
 
 
 class LoginOut(BaseModel):

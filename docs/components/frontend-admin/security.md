@@ -1,6 +1,6 @@
-# Security: admin login and API tokens
+# Security: login, accounts and API tokens
 
-**Owner:** Grégoire | **Decision:** D21 in [architecture.md](../../architecture.md), agreed in
+**Owner:** Grégoire | **Decisions:** D21 and D24 (closed UI) in [architecture.md](../../architecture.md), agreed in
 [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7) | **Implementation:**
 [#45](https://github.com/Lem0n3de8/IOT-Group-2/issues/45)
 
@@ -24,8 +24,9 @@ without extra infrastructure on the Pi.
 
 | Role | Who | Gets |
 |---|---|---|
-| anonymous | End users, UI1, anyone on the network | Public routes |
-| `admin` | The administrator, through UI2 | Public routes and the admin routes |
+| anonymous | Anyone on the network | Only `/health`, Swagger and the login |
+| `user` | End users, through UI1 (D24) | Ranking, criteria, rooms, facilities, events, latest readings |
+| `admin` | The administrator, through UI2 | Everything a user gets, the history routes and the account routes |
 | `client` | Third-party developers | Stretch goal, see [Stretch](#stretch-third-party-tokens) |
 
 The admin routes are the ones marked `bearerAuth` in [`pi/openapi.yaml`](../../../pi/openapi.yaml):
@@ -35,14 +36,30 @@ The admin routes are the ones marked `bearerAuth` in [`pi/openapi.yaml`](../../.
 | `GET /api/v1/rooms/{roomId}/readings` | admin |
 | `GET /api/v1/rooms/{roomId}/gaps` | admin |
 | `GET /api/v1/sensors/status` | admin |
-| `POST /api/v1/auth/login` | public |
-| Every other route, `/health` and Swagger | public |
+| `GET`, `POST /api/v1/users`, `DELETE /api/v1/users/{username}` | admin |
+| Ranking, criteria, rooms, facilities, events, latest readings | user or admin (D24) |
+| `POST /api/v1/auth/login`, `/health`, Swagger | public |
 
-A new admin route is protected by marking it `bearerAuth` in the contract and adding the `require_admin()` dependency.
+Every route marked `bearerAuth` in the contract lists its roles in `x-roles`. A new admin route is protected by
+marking it in the contract and adding the `require_admin()` dependency, a route for every logged-in person by
+`require_user()`. `USER_LOGIN_REQUIRED=0` switches off only the user check, for the time a front end has no login
+page yet (default on; it has no effect while the checks are off).
+
+## User accounts (D24, [#98](https://github.com/Lem0n3de8/IOT-Group-2/issues/98))
+
+- Accounts are rows of the table `app_user` (migration `004_app_user.sql`): username (3 to 64 letters, digits or
+  `. _ @ -`, unique without regard to case), Argon2id hash, role `user` or `admin`, creation time.
+- The administrator of the environment (below) is the first account and cannot be deleted through the API. It creates
+  the others with `POST /api/v1/users` (password of 12 characters or more). Who may have an account and how people
+  get one is the proposal of Grégoire in [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93); this is the
+  mechanism it can use.
+- Failed logins are counted per username (5 in a minute, then `429`), and 100 in a minute for all names together, so
+  one person cannot lock out the others and guessing many names stays expensive.
+- A deleted account keeps working until its token expires (one hour, no revocation, D21).
 
 ## Credentials
 
-- One admin account, from the environment: `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`. No users table.
+- The first administrator, from the environment: `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`. Other accounts are in the database (see above).
 - The password is hashed with **Argon2id** (`argon2-cffi`, library defaults).
   [`pi/tools/hash_password.py`](../../../pi/tools/hash_password.py) asks for the password twice (12 characters or
   more) and prints the hash, which is then put in the environment of the deployment. Another hash type is refused at
@@ -101,7 +118,8 @@ import only fastapi, pydantic and starlette. So the JWT and hashing libraries st
 | [`ports/auth.py`](../../../pi/app/ports/auth.py) | `AuthPort`: hash check, issue token, verify token |
 | [`adapters/jwt_auth.py`](../../../pi/app/adapters/jwt_auth.py) | PyJWT and Argon2 implementation of `AuthPort` |
 | [`services/auth_service.py`](../../../pi/app/services/auth_service.py) | Login logic, rate limit, `AUTH_ENABLED`, start-up checks |
-| [`api/routes_auth.py`](../../../pi/app/api/routes_auth.py), [`api/deps.py`](../../../pi/app/api/deps.py) | Login route, and `require_admin()` calling the service |
+| [`api/routes_auth.py`](../../../pi/app/api/routes_auth.py), [`api/deps.py`](../../../pi/app/api/deps.py) | Login and account routes, and `require_user()` and `require_admin()` calling the service |
+| `repositories/` (`UserRepository`, memory and PostgreSQL) | Account storage |
 
 The only change to the architecture test: `jwt` and `argon2` join the third-party imports allowed in `adapters`.
 

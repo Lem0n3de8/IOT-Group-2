@@ -30,6 +30,9 @@ class JwtArgon2Auth:
         except InvalidHashError:
             return False
 
+    def hash_password(self, password: str) -> str:
+        return self._hasher.hash(password)
+
     def password_matches(self, password_hash: str, password: str) -> bool:
         try:
             return self._hasher.verify(password_hash, password)

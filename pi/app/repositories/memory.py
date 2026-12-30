@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from threading import Lock
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen
+from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
 
 
 class MemoryReadingRepository:
@@ -125,3 +125,26 @@ class MemoryGapRepository:
             (g for g in self._gaps if g.room_id == room_id and g.start < end and (g.end is None or g.end > start)),
             key=lambda g: g.start,
         )
+
+
+class MemoryUserRepository:
+    def __init__(self) -> None:
+        self._users: dict[str, User] = {}  # key: lower-case username
+        self._lock = Lock()
+
+    def get(self, username: str) -> User | None:
+        return self._users.get(username.lower())
+
+    def add(self, user: User) -> bool:
+        with self._lock:
+            if user.username.lower() in self._users:
+                return False
+            self._users[user.username.lower()] = user
+            return True
+
+    def users(self) -> list[User]:
+        return sorted(self._users.values(), key=lambda u: u.username.lower())
+
+    def remove(self, username: str) -> bool:
+        with self._lock:
+            return self._users.pop(username.lower(), None) is not None

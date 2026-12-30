@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import Container, container, require_admin
+from app.api.deps import Container, container, require_admin, require_user
 from app.api.errors import ApiError
 from app.api.schemas import (
     CalendarEventOut,
@@ -26,17 +26,17 @@ MAX_WINDOW = timedelta(days=366)
 RAW_WINDOW = timedelta(hours=24)
 
 
-@router.get("/rooms", response_model=list[RoomOut])
+@router.get("/rooms", response_model=list[RoomOut], dependencies=[Depends(require_user)])
 def list_rooms(c: Container = Depends(container)):
     return [RoomOut.of(r) for r in c.catalog.rooms()]
 
 
-@router.get("/rooms/{roomId}/facilities", response_model=list[FacilityOut])
+@router.get("/rooms/{roomId}/facilities", response_model=list[FacilityOut], dependencies=[Depends(require_user)])
 def get_facilities(roomId: str, c: Container = Depends(container)):
     return [FacilityOut.of(f) for f in c.catalog.facilities(roomId)]
 
 
-@router.get("/rooms/{roomId}/events", response_model=list[CalendarEventOut])
+@router.get("/rooms/{roomId}/events", response_model=list[CalendarEventOut], dependencies=[Depends(require_user)])
 def get_events(
     roomId: str,
     start: Annotated[UtcDatetime, Query(alias="from")],
@@ -47,7 +47,9 @@ def get_events(
     return [CalendarEventOut.of(e) for e in c.catalog.events(roomId, start, end)]
 
 
-@router.get("/rooms/{roomId}/readings/latest", response_model=list[LatestReadingOut])
+@router.get(
+    "/rooms/{roomId}/readings/latest", response_model=list[LatestReadingOut], dependencies=[Depends(require_user)]
+)
 def get_latest_readings(roomId: str, c: Container = Depends(container)):
     c.catalog.require_room(roomId)
     return [

@@ -44,7 +44,10 @@ environment file as the database password:
    them Compose reads every `$` in the hash as a variable. The password itself is never stored.
 3. `JWT_SECRET=` followed by the output of `openssl rand -hex 32`.
 
-Then `sudo docker compose up -d` and log in at `http://iot-pi/admin/`. Changing `JWT_SECRET` logs everyone out;
+Then `sudo docker compose up -d` and log in at `http://iot-pi/admin/`. Every user needs an account too (decision D24):
+the admin creates them with `POST /api/v1/users` (Swagger at `/docs`, button Authorize, paste the token of the login).
+Until the user page has its login screen ([#99](https://github.com/Lem0n3de8/IOT-Group-2/issues/99)) set
+`USER_LOGIN_REQUIRED=0` in the same file, so the ranking stays readable for UI1; remove the line afterwards. Changing `JWT_SECRET` logs everyone out;
 changing the password means a new hash and a restart.
 
 ## Look and stop

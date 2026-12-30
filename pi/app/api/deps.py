@@ -38,12 +38,23 @@ def container(request: Request) -> Container:
 _bearer = HTTPBearer(scheme_name="bearerAuth", bearerFormat="JWT", auto_error=False)
 
 
+def _check(check, credentials: HTTPAuthorizationCredentials | None) -> None:
+    try:
+        check(credentials.credentials if credentials else None)
+    except NotAuthorized as exc:
+        # One answer for every reason (missing, malformed, expired, wrongly signed), as D21 says.
+        raise ApiError(401, "unauthorized", "missing or invalid token", {"WWW-Authenticate": "Bearer"}) from exc
+
+
+def require_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), c: Container = Depends(container)
+) -> None:
+    """Routes for every logged-in person, user or admin (decision D24)."""
+    _check(c.auth.authorize_user, credentials)
+
+
 def require_admin(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), c: Container = Depends(container)
 ) -> None:
     """Single place that decides access to admin routes (docs/data-flow.md section 5, decision D21)."""
-    try:
-        c.auth.authorize_admin(credentials.credentials if credentials else None)
-    except NotAuthorized as exc:
-        # One answer for every reason (missing, malformed, expired, wrongly signed), as D21 says.
-        raise ApiError(401, "unauthorized", "missing or invalid token", {"WWW-Authenticate": "Bearer"}) from exc
+    _check(c.auth.authorize_admin, credentials)

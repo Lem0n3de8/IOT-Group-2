@@ -25,6 +25,10 @@ class AuthPort(Protocol):
 
     def password_matches(self, password_hash: str, password: str) -> bool: ...
 
+    def hash_password(self, password: str) -> str:
+        """An Argon2id hash with a fresh salt, for a new account."""
+        ...
+
     def issue(self, subject: str, roles: tuple[str, ...], issued_at: datetime, expires_at: datetime) -> str: ...
 
     def verify(self, token: str) -> TokenClaims:
