@@ -9,16 +9,16 @@ rectangle "Raspberry Pi\n(owns storage)" as Pi
 rectangle "UI1" as UI1
 rectangle "UI2" as UI2
 rectangle "Third parties" as Third
-rectangle "Daniel\n(criteria, model)" as ML
+rectangle "Daniel\n(criteria)" as ML
 
 Node -[#2E7D32]-> Pi : F1 readings, status\n(node publishes over MQTT, no ack)
-Pi -[#1565C0]-> Fac : F2 pull
-Pi -[#1565C0]-> Cal : F3 pull
-UI1 -[#1565C0]-> Pi : F4 request
-UI2 -[#1565C0]-> Pi : F5 request
+Pi -[#1565C0]-> Fac : F2 pull, F11 write (planned)
+Pi -[#1565C0]-> Cal : F3 pull, F10 write (planned)
+UI1 -[#1565C0]-> Pi : F4 request, F10 booking (planned)
+UI2 -[#1565C0]-> Pi : F5 request, F11 room data (planned)
 Third -[#1565C0]-> Pi : F6 request
 ML -[#1565C0]-> Pi : F7 dataset export (request)
-ML -[#6A1B9A]-> Pi : F8 criteria + model\nvia repository (PR)
+ML -[#6A1B9A]-> Pi : F8 criteria\nvia repository (PR)
 
 legend right
   green = push, blue = pull / request, purple = offline hand-off

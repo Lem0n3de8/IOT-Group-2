@@ -14,7 +14,7 @@ written here when closed (list in section 4.4).
 
 | Question | Answer |
 |---|---|
-| Who uses it, how much | Students and teachers of one building: tens of concurrent readers, a handful of rooms (3 in the demo, designed for tens). One administrator |
+| Who uses it, how much | Students and teachers of one building: tens of concurrent users, five rooms in the demo (one with real sensors, four simulated), designed for tens. A few administrators |
 | Team | Six students, one owner per component, parallel work from the first week (section 4.3) |
 | Constraints | Raspberry Pi 4 (4 GB, headless OS) as the central node; REST for the user-facing API (Comm. E); report due 2027-01-25, pitch 2027-02-01; hardware held by one member |
 | Lifetime | One semester. A demo, but described and built as if a facility team would run it |
@@ -26,8 +26,8 @@ written here when closed (list in section 4.4).
 |---|---|---|---|
 | 1 | Reliability | A ranking from missing or stale data is wrong and misleading. The Pi must keep collecting through outages and flag gaps | NFR2, NFR3, FR3, FR18 |
 | 2 | Maintainability (modularity) | Six people build five components against each other's interfaces, and several interfaces were not fixed at the start. Clean interfaces let parts be built, mocked and swapped independently | NFR8, NFR9, NFR10 |
-| 3 | Usability | The product is pitched to ordinary students and teachers. A ranking nobody understands or reaches in a few taps does not sell | NFR6, NFR7, FR10 |
-| 4 | Security | Admin access and the optional token-protected API. The data is not personal (NFR5), so the stake is lower than in a system that holds accounts | NFR4, FR17 |
+| 3 | Security and privacy | Everyone logs in, and a booking links a person to a room and a time. We keep this data minimal instead of protecting a lot of it | NFR4, NFR5, NFR16, FR17 |
+| 4 | Usability | The product is pitched to ordinary students and teachers. A ranking nobody understands or reaches in a few taps does not sell | NFR6, NFR7, FR10 |
 
 Not driving: **performance** (10 rooms and tens of users on a Pi is light; measured by NFR1, not designed for) and
 **scalability** (one building). Dropping scalability buys a single Pi with one database and no message cluster.
@@ -36,7 +36,8 @@ Not driving: **performance** (10 rooms and tens of users on a Pi is light; measu
 |---|---|---|
 | Reliability over performance | A reading counts as accepted only after the database commit; missing data is recorded as a gap, never hidden | One commit per value |
 | Maintainability over simplicity | Layers and ports between components instead of one script | More files and mapping code |
-| Usability over security (superseded by D24) | The user app and the ranking API were open; only the admin side required login | Anyone on the network could read rankings |
+| Security over usability (D24, replaces D11) | Every user logs in before seeing data; bookings need an owner | One more step for the user; kept small by defaults that work right after the login (NFR6) |
+| Consistency over availability (booking, D25) | The calendar service has the last word on every booking; if it does not answer, nothing is booked | No booking while the calendar is down |
 | Simplicity over delivery guarantees | The node publishes with MQTT QoS 0 and does not buffer | Messages sent while the Pi or broker is down are lost; the loss is visible, not recovered |
 
 ### Testable statements
@@ -49,7 +50,8 @@ Not driving: **performance** (10 rooms and tens of users on a Pi is light; measu
 | Maintainability | The Pi's logic runs unchanged with the simulator or the real node as the data source | Run both |
 | Maintainability | Every interface (Comm. B to E, database schema) has a written contract before code depends on it | Review of the contract documents |
 | Usability | A first-time user gets a ranking in at most 3 interactions | Test with 3 outsiders |
-| Security | A call without a valid token gets 401 on every protected route | API test |
+| Security | A call without a valid token gets 401 on every protected route, a valid token with the wrong role gets 403 | API test |
+| Consistency | Of two bookings for the same slot sent at the same moment, exactly one succeeds | Test with parallel requests |
 
 ## 2. Architectural patterns
 
@@ -68,7 +70,7 @@ Comm. B adds publish and subscribe (D17): the node publishes to a broker and doe
 ### 3.1 Scenarios
 
 The use cases of [requirements.md](requirements.md) are the scenarios: UC1 Rank rooms (user path), UC8 Report
-sensor data (data path), UC3 Monitor sensors (admin path). Section 3.6 walks UC1 through the views.
+sensor data (data path), UC3 Monitor sensors (admin path) and UC10 Book a room (write path). Section 3.6 walks UC1 through the views.
 
 ### 3.2 Logical view
 
@@ -77,13 +79,16 @@ sensor data (data path), UC3 Monitor sensors (admin path). Section 3.6 walks UC1
 
 - A **Room** has facilities, sensors (one per measured quantity) and calendar events.
 - A **Reading** belongs to a sensor; a **SensorGap** records the period without readings.
-- A **Criterion** (temperature, humidity, sound, light, air quality; CO2 only with a CO2 sensor) has a **DesiredProfile**: the default from a standard, or a
+- A **Criterion** (temperature, humidity, sound, light, air quality; CO2 only if a CO2 sensor is added) has a **DesiredProfile**: the default from a standard, or a
   user override. The user's **Preference** is a Saaty pairwise matrix; the weights are derived from it.
+- A **User** logs in with a role and owns **Bookings**. A booking points to a calendar event; the event itself carries no name.
+- An **Alert** belongs to a room and keeps it out of the ranking while it is active.
 - A **RankingRequest** produces a **RankingResult** of **RoomScores**, each with the contribution of each criterion.
 
 Scoring rule (from the brief, figure 2):
 
 1. Filter rooms by facilities, seats, accessibility and calendar (a slot of the requested length must be free).
+   With the emergency module, a room with an active alert is removed here too.
 2. Derive criterion weights from the Saaty matrix (priority vector). Comparisons the user does not give count as 1.
 3. For each room and criterion, map the current reading to a compliance value in [0, 1] with the profile. The profile
    is a trapezoid (a, b, c, d): 0 below a and above d, 1 between b and c, linear in between. A user profile can be a
@@ -126,9 +131,9 @@ Modules map one to one onto the repository folders and owners:
 | Sensor node | `sensors/` | Read sensors, package and publish readings, serial fallback | nothing (talks Comm. B) |
 | Web services | `webservices/` | Serve calendar and room facilities | nothing (talks Comm. C and D) |
 | Pi core | `pi/` | Ingest, sync, database, scoring, REST API 1 and 2, sensor simulator | the contracts of the three above |
-| Decision model | `ml/` | Criteria, profiles, decision tree / ML | provides data to `pi/` |
-| User app | `frontend/user/` | UI1 | REST API 2, Swagger |
-| Admin app | `frontend/admin/` | UI2 | REST API 1, authentication |
+| Decision model | `ml/` | Criteria, default profiles, critical limits, with their sources | provides data to `pi/` |
+| User app | `frontend/user/` | UI1: start page, login, ranking, booking, Swagger tab | REST API 1 and 2, authentication |
+| Admin app | `frontend/admin/` | UI2: monitoring, booking calendar, accounts, alerts, room editing | REST API 1, authentication |
 
 Dependency rules:
 
@@ -144,7 +149,7 @@ Dependency rules:
 |---|---|
 | Processes | One service process with **exactly one worker**: the MQTT subscriber and the periodic jobs live in it, so a second worker would store and scan everything twice |
 | Concurrency | The MQTT thread writes while API requests read the same database |
-| Background work | Gap scan (30 s), facilities and calendar sync (5 min), criteria reload when the file changes (60 s) |
+| Background work | Gap scan (30 s), calendar sync (5 min; facilities at most every 15 min), hourly reduction of old readings, criteria reload when the file changes (60 s) |
 | Failure | A failed sync keeps the last good data and `/health` reports `degraded`; a failed write is logged and the value is not accepted; the broker connection reconnects by itself |
 | Time | All timestamps are UTC, ISO 8601. The Pi stamps sensor messages, so its clock must be correct (NTP) |
 
@@ -156,8 +161,13 @@ Dependency rules:
 ![Component view](assets/06-component-view.png)
 *Component view with the communication links. Source: [06-component-view.puml](diagrams/06-component-view.puml).*
 
-The Raspberry Pi 4 Model B (4 GB, Raspberry Pi OS Lite, headless) runs everything that is not a sensor, a university
-service or a browser. Details and limits: [components/pi/hardware.md](components/pi/hardware.md).
+The Raspberry Pi 4 Model B (4 GB, Raspberry Pi OS Lite, headless) runs everything that is not a sensor or a browser. In
+the demo this includes the two web services, which stand in for the systems of the university. Details and limits: [components/pi/hardware.md](components/pi/hardware.md).
+
+**Outlook: many buildings.** For a real roll-out, a central service on a VPS holds accounts, bookings and the ranking for
+all buildings. Each building keeps one Pi as gateway: it collects over MQTT, stores locally and pushes to the centre, so an
+internet outage loses no data. This brings a public server, a real certificate, a protected channel between Pi and VPS and
+duties under the GDPR. It is a target, not part of what we build (D25, [#95](https://github.com/Lem0n3de8/IOT-Group-2/issues/95)).
 
 ### 3.6 Check: one scenario through the views
 
@@ -193,10 +203,11 @@ reading is flagged (process view: failure handling). All four views give the sam
 | D18 | Sound is a relative loudness in % and light a raw 0 to 1023 value, as the hardware delivers; both are converted to dB and lux only if calibrated later. Air quality is a raw 0 to 1023 index, never CO2 | Claim dB and lux without calibration | Honest units; the report states what is measured | The criteria for sound, light and air quality are relative or placeholders, not regulation-based |
 | D19 | Browsers may call the API only from listed origins (`CORS_ORIGINS`); demo mode allows the usual local dev servers; never a wildcard | Allow every origin | UIs on another port work without opening the API to every site | Production must set the list explicitly |
 | D20 | The ranking scores the current readings with a weighted sum and AHP weights; missing criteria are rescaled away, and rooms measured for less than half the weight are listed last ([#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5), [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64): a veto follows only if the criteria give a defensible limit; occupancy-based prediction is a Release I stretch). No room is called free while the bookings were never read | TOPSIS; predicted values per slot; counting missing data as 0; rescaling alone | Explainable, contributions add up to the score; a room with one good sensor cannot win | A bad value can be offset by good ones; a slot in two days is judged by today's air |
-| D21 | The admin logs in and gets a JWT (PyJWT, HS256, secret from the environment, 1 h, no refresh); one admin account whose Argon2id hash comes from the environment; only routes marked `bearerAuth` require the token, the rest stays public; checks are off in simulator mode (`AUTH_ENABLED`) ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7), [security.md](components/frontend-admin/security.md)) | JWT for every client; HTTP basic auth; RS256 | Meets the JWT bonus without extra infrastructure; keeps D11; one secret to manage; third-party tokens can be added with the same mechanism | No server-side revocation; on plain HTTP the password and token are readable on the lab network |
+| D21 | The admin logs in and gets a JWT (PyJWT, HS256, secret from the environment, 1 h, no refresh); one admin account whose Argon2id hash comes from the environment; only routes marked `bearerAuth` require the token (since D24 all data routes); checks are off in simulator mode (`AUTH_ENABLED`) ([#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7), [security.md](components/frontend-admin/security.md)) | JWT for every client; HTTP basic auth; RS256 | Meets the JWT bonus without extra infrastructure; one secret to manage; third-party tokens can be added with the same mechanism | No server-side revocation; on plain HTTP the password and token are readable on the lab network |
 | D22 | Comm. C and D are REST with JSON over HTTP, pulled by the Pi; the calendar service follows a subset of Google Calendar v3 ([#2](https://github.com/Lem0n3de8/IOT-Group-2/issues/2)) | MQTT, webhooks, CalDAV | Same stack as Comm. E; no inbound port on the Pi; the adapter could later point at a real agenda | The Pi polls; deleted rooms are not removed on the Pi |
-| D24 | The whole system is closed: every user logs in, with a `user` or `admin` role, before reading rankings, readings or bookings; the admin login of D21 stays and is extended to user accounts. Booking, planned next, needs this identity. How accounts are created is proposed by Grégoire ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)); the Pi side is [#98](https://github.com/Lem0n3de8/IOT-Group-2/issues/98) | Keep rankings public (D11), login only for booking | Booking needs to know who books; the team wants the data visible to authorised users only; agreed in the team call of 29 Dec 2026 | Users need accounts to be created and managed; a third-party developer needs a token as well (open question in #93); until #98 is merged the Pi still answers public routes without a token |
 | D23 | Raw readings are kept 30 days, then reduced to hourly minimum, mean and maximum ([#65](https://github.com/Lem0n3de8/IOT-Group-2/issues/65)) | Keep everything; delete old data | Bounded storage on the microSD card, long history stays plottable | A retention job and one more table |
+| D24 | The whole system is closed: every user logs in with the role `user` or `admin` before reading rankings, readings or bookings. An administrator creates the accounts; there is no self-registration. Swagger, `/health` and the login stay public. Third-party developers use a normal user account ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93), built in [#98](https://github.com/Lem0n3de8/IOT-Group-2/issues/98)) | Public rankings (D11); login only for booking; open sign-up; university login (no access to it, outlook) | A booking has an owner; one mechanism for people and developers | One more step for users; accounts must be managed; a deliberate deviation from "public first" in the brief |
+| D25 | Booking is an extension built on the Pi: a logged-in user books, the Pi checks the limits (BR6) and creates the event in the calendar service with a short-lived `calendar_editor` token. The Pi keeps only which account made which booking, until 30 days after the event ([#90](https://github.com/Lem0n3de8/IOT-Group-2/issues/90), built in [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94)) | No booking; booking and accounts on a VPS now | The user can act on the ranking; the calendar stays the single source of truth; no name leaves the Pi | A write path into the calendar; personal data, although minimal; the VPS stays an outlook |
 
 ### 4.2 Deviations and known risks we accept
 
@@ -204,17 +215,18 @@ reading is flagged (process view: failure handling). All four views give the sam
 |---|---|---|
 | The Pi is a single point of failure | No data and no rankings while it is down | Restart policy, runbook, simulator for development |
 | MQTT QoS 0, no buffer in the node | Readings sent while the Pi or broker is down are lost | Message counter and sensor gaps make the loss visible |
-| The broker accepts anonymous clients | Anyone on the same network can publish false readings and so change a ranking | Closed lab network only; broker authentication belongs to the Pi set-up ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)) |
-| Plain HTTP between browsers and the Pi (D21) | The admin password and token can be read on the lab network | Closed network, 1 h tokens; Tailscale encrypts remote access; HTTPS is a stretch goal, a change to the Caddy configuration ([security.md](components/frontend-admin/security.md)) |
+| The broker accepts anonymous clients | Anyone on the same network can publish false readings and so change a ranking | Closed lab network only; broker accounts are part of the security module ([#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100)) |
+| Plain HTTP between browsers and the Pi (D21) | The admin password and token can be read on the lab network | Closed network, 1 h tokens; Tailscale encrypts remote access; HTTPS is part of the security module ([#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100)), a change to the Caddy configuration |
 | No server-side token revocation (D21) | A stolen token works until it expires | 1 h lifetime; changing the token secret revokes every token |
-| Failed logins are counted per account, not per IP (D21) | Someone on the network can block the admin's login for a minute | Closed network; a valid token keeps working; behind Caddy the caller's address is not reliable |
+| Failed logins are counted per account, not per IP (D21) | Someone on the network can block someone's login for a minute | Closed network; a valid token keeps working; behind Caddy the caller's address is not reliable |
 | The Pi has no real-time clock | On a network without internet access the clock can be wrong after a power loss, and so are all timestamps | Demo network must reach an NTP server, or the clock is set by hand before the demo |
 | Without the service addresses, facilities and calendar come from a built-in mock | Rankings would use invented rooms and lectures | Set both addresses for the demo; the Pi logs a warning otherwise |
 | The calendar service is unreachable before the first successful sync | The ranking is empty (`calendar_unknown`) | `/health` reports `degraded`; the next sync recovers |
-| The facilities data has no accessibility flag | The accessible-room filter returns nothing with real data | Asked of the web services owner ([#24](https://github.com/Lem0n3de8/IOT-Group-2/issues/24)) |
+| Four of the five demo rooms are simulated | Their values look real in the UI and are stored like real ones | Status `online (demo)` on the broker, named in the documentation, never used as measurements (NFR18) |
 | One reading is one database connection and commit | Many small writes on a microSD card | Acceptable for the demo; batch per message if the measurements on the Pi require it |
-| Every requested slot is scored with the current readings | The order for a slot tomorrow says how the rooms are now, not how they will be | Say so in the UI; history or prediction is decision [#64](https://github.com/Lem0n3de8/IOT-Group-2/issues/64) |
+| Every requested slot is scored with the current readings | The order for a slot tomorrow says how the rooms are now, not how they will be | Say so in the UI; a forecast is outlook (D20) |
 | Comparisons the user skips count as 1 | One strong comparison alone moves the weights less than its value suggests and can exceed the consistency limit | The UI collects every pair or offers presets, and warns above 0.1 |
+| Alerts come from uncertified sensors | A danger can be missed or a false alarm raised | Shown as a hint, never as a replacement for the building's alarm system |
 | Cheap sensors | Temperature and humidity are coarse (DHT11 class), sound and light are uncalibrated | State accuracy in the report; do not present small score differences as meaningful |
 
 ### 4.3 Conway's law
@@ -227,10 +239,16 @@ contract.
 | Comm. B | Misael and Erikas | Message schema and transport |
 | Comm. C and D | Christopher and Erikas | Facilities and calendar payloads |
 | REST API 1 | Erikas with Grégoire and Charis | OpenAPI document |
+| Accounts and access rules | Grégoire and Erikas | [security.md](components/frontend-admin/security.md) |
+| Bookings | Erikas, Christopher and Charis | Calendar contract and OpenAPI document |
 | REST API 2 | Erikas with Charis | OpenAPI document |
 | Criteria and scoring | Daniel and Erikas | Criteria document and the scoring interface |
 
 ### 4.4 Open decisions
 
-Tracked as `Decision:` issues. Not decided here: criteria and their sources, boundary between the decision tree and
-the Pi logic, frontend stack.
+| Open | Where |
+|---|---|
+| Sources and values of the criteria, and the critical limits for alerts | [#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4) |
+| Sensor for the emergency module | [#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51) |
+| Whether the role `user` may read the sensor history: developers have this role, and US15 promises them the data of a period, but the history routes are for `admin` only | [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93) |
+| Whether the pitch runs on the Pi or through a VPS | [#95](https://github.com/Lem0n3de8/IOT-Group-2/issues/95) |

@@ -124,7 +124,7 @@ if a change needs an arrow that is not in the list, change the design first, not
 | scoring: compliance, AHP, aggregate, free-slot search | measure the ranking on the Pi (#20, NFR1) |
 | ingest with validation and ack-after-commit | broker accounts (#20) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
-| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | third-party API tokens (stretch, D21) |
+| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | 403 for a wrong role, role in the login answer, change of password (#93) |
 | admin login, user accounts and token checks on all routes (D21, D24, #45, #98) | booking (#94), emergency module (#51) |
 | sync service and scheduler, adapters for both web services, simulator that keeps pushing | end-to-end run on the Pi (`docs/components/pi/hardware-test.md`) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |

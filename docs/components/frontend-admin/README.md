@@ -5,6 +5,7 @@
 ## Scope
 
 Administrator dashboard: sensor plots, disconnection periods, stale sensors, room facilities and calendar events. Login and API security (JWT).
+Planned: week calendar of all bookings ([#89](https://github.com/Lem0n3de8/IOT-Group-2/issues/89)), accounts and overall look ([#97](https://github.com/Lem0n3de8/IOT-Group-2/issues/97)), room editing ([#91](https://github.com/Lem0n3de8/IOT-Group-2/issues/91)), alerts ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)).
 
 **State on 2026-12-21:** first version of the dashboard ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)),
 built and tested against the Pi simulator, not yet against the Pi with real sensors. Admin login with a token works
@@ -25,7 +26,7 @@ end to end with the Pi service ([#45](https://github.com/Lem0n3de8/IOT-Group-2/i
   | `POST /api/v1/auth/login` | Login | public |
 
 - Every call except the login carries the token as `Authorization: Bearer`; routes marked admin reject a `user` token. The Pi checks it unless it runs in simulator mode.
-- Stories US10 to US14, US17, US18 in [requirements](../../requirements.md).
+- Stories US10 to US14, US18, US19 and US26 to US28 in [requirements](../../requirements.md).
 
 ## Screens
 
@@ -80,7 +81,7 @@ yet: run the tests locally before a pull request.
 
 ## Decisions
 
-Authentication: D21, [#7](https://github.com/Lem0n3de8/IOT-Group-2/issues/7), rules in [security.md](security.md). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
+Authentication: D21 and D24, booking rules: D25, rules in [security.md](security.md). Frontend stack: [#10](https://github.com/Lem0n3de8/IOT-Group-2/issues/10).
 
 ## Contribution to the report
 

@@ -7,6 +7,7 @@ class Room {
   id
   name
   capacity
+  accessible
 }
 class Facility {
   type
@@ -46,6 +47,7 @@ class Preference {
 class RankingRequest {
   facilities
   minSeats
+  accessible
   window
   slotLength
 }
@@ -62,6 +64,30 @@ class CriterionContribution {
   weight
 }
 
+class User {
+  username
+  role
+}
+class Booking <<planned>> {
+  eventId
+  createdAt
+}
+class Alert <<planned>> {
+  type
+  start
+  end
+  state
+}
+class PreferenceSet <<planned>> {
+  name
+}
+
+User "1" -- "0..*" Booking : owns
+Booking "1" -- "1" CalendarEvent
+User "1" *-- "0..*" PreferenceSet
+PreferenceSet "1" *-- "0..1" Preference
+PreferenceSet "1" *-- "0..*" DesiredProfile
+Room "1" -- "0..*" Alert
 Room "1" *-- "0..*" Facility
 Room "1" *-- "1..*" Sensor
 Sensor "1" *-- "0..*" Reading

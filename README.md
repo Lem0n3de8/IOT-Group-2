@@ -4,6 +4,7 @@ Course: Introduction to IoT (BPINFOR-124), uni.lu, 2026-2027.
 
 A decision support system that ranks the rooms of a building for students and teachers, from live sensor data
 (temperature, humidity, sound, light, air-quality index, pressure), room facilities, the university calendar and the user's own preferences.
+Users see why a room is recommended; booking it directly is the next step.
 
 Members: Charis Dimopoulou, Christopher William Stazicker, Misael Ramos, Daniel Batista Nascimento, Erikas Kadiša, Grégoire Bosio
 

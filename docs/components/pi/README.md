@@ -15,6 +15,7 @@ Test on the real devices: [hardware-test.md](hardware-test.md). Team access over
 | Sync | Calendar (Comm. D) and room facilities (Comm. C) from the web services | T1 |
 | Database | Sensor data and room-facility data | T2 |
 | Decision logic | Compliance mapping, user preferences, MCDM aggregation, ranking | T3, T4 |
+| Accounts, login, booking (planned) | One login for everyone, bookings written to the calendar service | bonus, extension |
 | REST API (Comm. E) | API 1 (input data) and API 2 (ranking), documented with Swagger | T5 |
 
 ## Interfaces and contracts
@@ -35,7 +36,7 @@ The rules are checked by `pi/tests/test_architecture.py`, so cohesion and coupli
 ## Decisions
 
 Decided (see [architecture.md](../../architecture.md) section 4.1): Python with FastAPI (D13), PostgreSQL (D14),
-Docker Compose (D15). Data flows: [data-flow.md](../../data-flow.md). Authentication: D21, rules in
+Docker Compose (D15). Data flows: [data-flow.md](../../data-flow.md). Authentication: D21 and D24, booking: D25, rules in
 [security.md](../frontend-admin/security.md).
 
 ## Contribution to the report

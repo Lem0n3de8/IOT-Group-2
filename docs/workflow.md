@@ -12,7 +12,7 @@ Every piece of work is an issue on the board with these fields:
 | Field | Values |
 |---|---|
 | Status | Backlog, Ready, In progress, In review, Done |
-| Stage | MVP (end-to-end data flow), Release I (ranking, both APIs, both UIs), Final (security, report, presentation) |
+| Stage | MVP (end-to-end data flow), Release I (ranking, both APIs, both UIs), Final (login, booking and other extensions, security, report, presentation) |
 | Kind | Story, Task, Decision, Process, Milestone (roadmap marker) |
 | Priority | P0, P1, P2 |
 
@@ -25,7 +25,7 @@ Move your card when you start and when you open the pull request, and close the 
 
 - `main` is protected: no direct push, force-push or deletion. Every change arrives by pull request.
 - `main` always stays in a working state: **do not merge a pull request whose CI is red.** CI runs for changes under
-  `pi/`, `ml/` and `sensors/`.
+  `pi/`, `ml/`, `sensors/`, `webservices/` and `frontend/`, not for documentation.
 - Work happens on short-lived branches cut from `main`, named
   `<type>/<component>-<topic>`, e.g. `feature/pi-rest-api`, `docs/protocols`.
 - One concern per pull request, linked to its issue (`Closes #12`). One teammate reviews.
