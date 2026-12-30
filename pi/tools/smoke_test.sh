@@ -44,6 +44,13 @@ docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s < ../
 wait_for "sensor message stored" "$API/api/v1/rooms/Room_1/readings/latest" '"temperature"'
 wait_for "room ranked on that message" "$API/api/v1/ranking" '"rank":1,"room":{"id":"Room_1"'
 
+# Emergency module (#51): an alert takes the room out of the ranking, the next normal message brings it back.
+sed 's/{/{"kind":"alert","alertType":"gas",/' ../sensors/message-example.json | docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s
+wait_for "alert is active" "$API/api/v1/alerts" '"type":"gas","state":"active"'
+wait_for "room in alert is not ranked" "$API/api/v1/ranking" '"reasons":\["alert"'
+docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s < ../sensors/message-example.json
+wait_for "alert ended by a normal message" "$API/api/v1/alerts" '^\[\]$'
+
 # Admin routes (decision D21) stay closed to users (decision D24): a user account reads rooms but not the sensor status.
 if [ -n "$TOKEN" ]; then
     if [ "$(code "$API/api/v1/sensors/status")" = 401 ]; then echo "ok: admin route needs a token"; else echo "FAILED: admin route is open"; exit 1; fi

@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from threading import Lock
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
+from app.domain.models import Alert, CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
 
 
 class MemoryReadingRepository:
@@ -125,6 +125,47 @@ class MemoryGapRepository:
             (g for g in self._gaps if g.room_id == room_id and g.start < end and (g.end is None or g.end > start)),
             key=lambda g: g.start,
         )
+
+
+class MemoryAlertRepository:
+    def __init__(self) -> None:
+        self._alerts: dict[int, Alert] = {}
+        self._lock = Lock()
+
+    def open(self, room_id: str, source: str, alert_type: str, at: datetime) -> bool:
+        with self._lock:
+            if any((a.source, a.type) == (source, alert_type) for a in self.active(room_id)):
+                return False
+            new_id = len(self._alerts) + 1
+            self._alerts[new_id] = Alert(new_id, room_id, source, alert_type, at)
+            return True
+
+    def end(self, alert_id: int, at: datetime, by_admin: bool = False) -> bool:
+        with self._lock:
+            alert = self._alerts.get(alert_id)
+            if alert is None or alert.ended_at is not None:
+                return False
+            self._alerts[alert_id] = replace(alert, ended_at=at, closed_by_admin=by_admin)
+            return True
+
+    def acknowledge(self, alert_id: int, at: datetime) -> None:
+        with self._lock:
+            alert = self._alerts.get(alert_id)
+            if alert and alert.acknowledged_at is None:
+                self._alerts[alert_id] = replace(alert, acknowledged_at=at)
+
+    def get(self, alert_id: int) -> Alert | None:
+        return self._alerts.get(alert_id)
+
+    def active(self, room_id: str | None = None) -> list[Alert]:
+        found = [a for a in self._alerts.copy().values() if a.ended_at is None and room_id in (None, a.room_id)]
+        return sorted(found, key=lambda a: (a.started_at, a.id))
+
+    def between(self, start: datetime, end: datetime) -> list[Alert]:
+        found = [
+            a for a in self._alerts.copy().values() if a.started_at < end and (a.ended_at is None or a.ended_at > start)
+        ]
+        return sorted(found, key=lambda a: (a.started_at, a.id), reverse=True)
 
 
 class MemoryUserRepository:

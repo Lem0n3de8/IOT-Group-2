@@ -35,7 +35,6 @@ def test_invalid_messages_are_rejected_and_not_stored():
         msg(value=500.0),
         msg(timestamp=NOW + timedelta(hours=1)),
         msg(timestamp=NOW.replace(tzinfo=None)),
-        msg(kind="alert"),
         msg(unit="°F"),
         msg(unit=None),
         msg(quantity="co2", value=700.0, unit="ppm", room_id="nope"),

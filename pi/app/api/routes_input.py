@@ -43,7 +43,7 @@ def get_events(
     end: Annotated[UtcDatetime, Query(alias="to")],
     c: Container = Depends(container),
 ):
-    _check_window(start, end)
+    check_window(start, end)
     return [CalendarEventOut.of(e) for e in c.catalog.events(roomId, start, end)]
 
 
@@ -74,7 +74,7 @@ def get_readings(
     c: Container = Depends(container),
 ):
     c.catalog.require_room(roomId)
-    _check_window(start, end)
+    check_window(start, end)
     if bucketMinutes is None and end - start > RAW_WINDOW:
         raise ApiError(400, "window_too_long", "raw readings are limited to 24 hours; pass bucketMinutes")
     rows = (
@@ -93,7 +93,7 @@ def get_sensor_gaps(
     c: Container = Depends(container),
 ):
     c.catalog.require_room(roomId)
-    _check_window(start, end)
+    check_window(start, end)
     return [
         SensorGapOut(roomId=g.room_id, quantity=g.quantity, from_=g.start, to=g.end)
         for g in c.gaps.gaps(roomId, start, end)
@@ -108,7 +108,7 @@ def get_sensor_status(c: Container = Depends(container)):
     ]
 
 
-def _check_window(start, end) -> None:
+def check_window(start, end) -> None:
     if end <= start:
         raise ApiError(400, "invalid_parameter", "'to' must be after 'from'")
     if end - start > MAX_WINDOW:

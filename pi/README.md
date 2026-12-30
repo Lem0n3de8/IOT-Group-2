@@ -47,11 +47,12 @@ A browser UI on another origin needs it listed: `CORS_ORIGINS=http://localhost:5
 mode (`PI_SIMULATOR=1`) the usual local dev servers (ports 3000, 4173, 5173, 8080) are allowed by default. There is
 never a wildcard.
 
-### Admin login
+### Login
 
-Decision D21, rules in [`docs/components/frontend-admin/security.md`](../docs/components/frontend-admin/security.md).
-The history routes (readings over a period, gaps, sensor status) need `Authorization: Bearer <token>`, from
-`POST /api/v1/auth/login`. Settings, environment only:
+Decisions D21 and D24, rules in [`docs/components/frontend-admin/security.md`](../docs/components/frontend-admin/security.md).
+Every route except the login, `/health` and Swagger needs `Authorization: Bearer <token>`, from
+`POST /api/v1/auth/login`; sensor-status, alert-handling and account routes need the `admin` role (`403` otherwise). The admin comes from
+the environment, other users from the `app_user` table (`POST /api/v1/users`, admin only). Settings, environment only:
 
 | Variable | Meaning |
 |---|---|
@@ -59,9 +60,23 @@ The history routes (readings over a period, gaps, sensor status) need `Authoriza
 | `ADMIN_USERNAME` | The one admin account |
 | `ADMIN_PASSWORD_HASH` | Argon2id hash from `python tools/hash_password.py`, never the password |
 | `JWT_SECRET` | At least 32 random bytes, e.g. `openssl rand -hex 32` |
+| `USER_LOGIN_REQUIRED` | `1` (default) or `0`: `0` leaves the user routes open while a front end has no login; admin routes stay protected |
 
 With auth on, the service refuses to start if one is missing or invalid. In simulator mode without them, login
 answers `501` and UI2 opens a demo session.
+
+### Alerts (#51)
+
+A node message with `"kind":"alert"` starts an alert, the next message without it ends it. `CRITICAL_LIMITS`, for example
+`temperature:60,airQuality:900`, also raises an alert when a normal reading reaches its limit; it ends below 95 % of the
+limit. Without the variable this second source is off. To try it on the Pi, from `pi/`:
+
+```bash
+sed 's/{/{"kind":"alert","alertType":"gas",/' ../sensors/message-example.json |
+  docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s
+```
+
+The alert stays until the next normal message of Room_1, or until an administrator closes it.
 
 To test against a real broker: `podman run -d -p 127.0.0.1:18830:1883 docker.io/library/eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf`,
 then `MQTT_TEST_HOST=127.0.0.1 MQTT_TEST_PORT=18830 python -m pytest tests/test_mqtt_ingest.py`.
@@ -86,7 +101,7 @@ pip-audit .                              # known vulnerabilities in dependencies
 
 ## Try the ranking
 
-With the demo server running (`PI_SIMULATOR=1`):
+With the demo server running (`PI_SIMULATOR=1`, which switches the login off; otherwise add `-H "Authorization: Bearer $TOKEN"`):
 
 ```
 curl 'http://localhost:8000/api/v1/ranking'
@@ -122,9 +137,11 @@ if a change needs an arrow that is not in the list, change the design first, not
 | scoring: compliance, AHP, aggregate, free-slot search | measure the ranking on the Pi (#20, NFR1) |
 | ingest with validation and ack-after-commit | broker accounts (#20) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
-| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | third-party API tokens (stretch, D21) |
-| admin login and token checks on the history routes (D21, #45) | |
+| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | |
+| admin login, user accounts and token checks on all routes (D21, D24, #45, #98) | booking (#94) |
 | sync service and scheduler, adapters for both web services, simulator that keeps pushing | end-to-end run on the Pi (`docs/components/pi/hardware-test.md`) |
+| reasons for rooms left out of the ranking (#105) | saved preference sets (#105) |
+| emergency alerts from the node and from critical limits (#51) | test with the real emergency sensor; limits (#4) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |
 | API 1 routes, contract test, OpenAPI validity, CI workflow | frontend CI and end-to-end smoke test (#36) |

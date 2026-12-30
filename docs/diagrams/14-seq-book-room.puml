@@ -1,0 +1,54 @@
+@startuml 14-seq-book-room
+hide footbox
+skinparam shadowing false
+skinparam sequence {
+ArrowColor black
+LifeLineBorderColor #888888
+LifeLineBackgroundColor white
+ParticipantBorderColor #888888
+ParticipantBackgroundColor #E8E7F2
+ActorBorderColor #888888
+}
+actor "End user" as User
+boundary "UI1" as UI
+control "BookingController" as Ctl
+entity "BookingService" as Book
+database DB
+boundary "Calendar service\n(Comm. D)" as Cal
+
+User -> UI : book(room, slot)
+activate UI
+UI -> Ctl : POST /rooms/{id}/bookings (token)
+activate Ctl
+Ctl -> Book : book(user, room, slot)
+activate Book
+Book -> DB : future bookings of the user, active alert of the room
+DB --> Book : counts
+alt a limit is reached or the room has an active alert
+  Book --> Ctl : refused(reason)
+  Ctl --> UI : 409 with the reason
+else allowed
+  Book -> Cal : create event (room and time only, calendar_editor token)
+  activate Cal
+  alt slot still free
+    Cal --> Book : event
+    Book -> DB : store (event id, username) and the event
+    Book --> Ctl : booking
+    Ctl --> UI : 201
+  else slot taken
+    Cal --> Book : 409 overlap
+    Book --> Ctl : refused(taken)
+    Ctl --> UI : 409 slot taken
+  else no answer
+    Cal --> Book : timeout or error
+    deactivate Cal
+    Book -> Book : remove the event if it was created after all
+    Book --> Ctl : unavailable
+    Ctl --> UI : 503, not booked
+  end
+end
+deactivate Book
+deactivate Ctl
+UI --> User : confirmation, or the reason and a new ranking
+deactivate UI
+@enduml

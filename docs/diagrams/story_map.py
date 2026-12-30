@@ -10,19 +10,23 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 
-ACTIVITIES = ["Set preferences", "Find a room", "Inspect a room", "Monitor the system", "Integrate (APIs)"]
+ACTIVITIES = ["Set preferences", "Find a room", "Use the room", "Monitor the system", "Administer",
+              "Integrate (APIs)"]
 STAGES = ["MVP", "Release I", "Final"]
 # activity index -> stage -> [(task, story id)]
 STORIES = {
     0: {"Release I": [("Time window", "US3"), ("Criteria importance", "US4"), ("Desired temperature", "US5")],
-        "Final": [("Presets", "US8")]},
+        "Final": [("Presets", "US8"), ("Saved sets", "US24")]},
     1: {"Release I": [("Ranked room list", "US1"), ("Facility filter", "US2"), ("Score breakdown", "US6")],
-        "Final": [("Accessible rooms", "US9")]},
-    2: {"MVP": [("Current readings", "US7")]},
+        "Final": [("User login", "US20"), ("Accessible rooms", "US9"), ("Rooms left out", "US23")]},
+    2: {"MVP": [("Current readings", "US7")],
+        "Final": [("Book", "US21"), ("My bookings", "US22"), ("Danger warning", "US25")]},
     3: {"MVP": [("Verify input data", "US12")],
-        "Release I": [("Sensor plots", "US10"), ("Disconnection periods", "US11"), ("Stale sensors", "US14")],
-        "Final": [("Admin login", "US13"), ("Room history", "US18")]},
-    4: {"MVP": [("Input data API", "US15")],
+        "Release I": [("Sensor plots", "US10"), ("Disconnections", "US11"), ("Stale sensors", "US14"),
+                      ("Booking calendar", "US27")],
+        "Final": [("Room history", "US18"), ("Alerts", "US28")]},
+    4: {"Final": [("Admin login", "US13"), ("Accounts", "US26"), ("Edit rooms", "US19")]},
+    5: {"MVP": [("Input data API", "US15")],
         "Release I": [("Ranking API", "US16")],
         "Final": [("Secured API", "US17")]},
 }

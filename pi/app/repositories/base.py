@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
+from app.domain.models import Alert, CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
 
 
 class ReadingRepository(Protocol):
@@ -35,6 +35,24 @@ class GapRepository(Protocol):
 
     def gaps(self, room_id: str, start: datetime, end: datetime) -> list[SensorGap]:
         """Gaps overlapping the window, oldest first. An open gap has ``end`` None."""
+
+
+class AlertRepository(Protocol):
+    def open(self, room_id: str, source: str, alert_type: str, at: datetime) -> bool:
+        """Start an alert unless this cause already has an active one. True if one was started."""
+
+    def end(self, alert_id: int, at: datetime, by_admin: bool = False) -> bool:
+        """True if the alert was active."""
+
+    def acknowledge(self, alert_id: int, at: datetime) -> None: ...
+
+    def get(self, alert_id: int) -> Alert | None: ...
+
+    def active(self, room_id: str | None = None) -> list[Alert]:
+        """Active alerts of one room or of all, oldest first."""
+
+    def between(self, start: datetime, end: datetime) -> list[Alert]:
+        """Alerts overlapping the window, newest first."""
 
 
 class RoomRepository(Protocol):

@@ -30,7 +30,10 @@ def payload(**changes):
 
 class Recorder:
     def __init__(self):
-        self.received = []
+        self.received, self.alerts = [], []
+
+    def report_alert(self, room_id, alert_type, at):
+        self.alerts.append((room_id, alert_type, at))
 
     def accept(self, incoming):
         from app.ports.sources import Ack

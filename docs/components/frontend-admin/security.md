@@ -9,15 +9,17 @@ The rules for who may call what on the Pi, and how, as built. Set-up on the Pi:
 
 ## Goal and scope
 
-We hold no personal data (NFR5), so security is kept proportionate: protect the admin side and earn the JWT bonus,
-without extra infrastructure on the Pi.
+We store very little about people: a free username, a password hash, a role, and with booking which account reserved
+which slot (NFR5). Security is proportionate to that: one login for everyone (D24), the JWT bonus, and no extra
+infrastructure on the Pi.
 
 | What | Protected by | Where |
 |---|---|---|
-| Admin routes of API 1 (sensor history, gaps, sensor status) | Admin JWT | This document |
-| Rankings, rooms, facilities, events, criteria | Nothing today. D24 makes them require a user login; the Pi side is [#98](https://github.com/Lem0n3de8/IOT-Group-2/issues/98) | |
+| Admin routes: sensor status, alert history and handling, accounts | Admin JWT | This document |
+| Rankings, rooms, facilities, events, criteria, readings and gaps, active alerts | JWT of any logged-in user (D24) | This document |
+| Bookings (planned, [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94)) | JWT; limits per account (BR6); own bookings only, except for an admin | D25 in [architecture.md](../../architecture.md) |
 | Secrets (admin password hash, token secret) | Environment only, never committed (NFR4) | [Secrets](#secrets) |
-| Comm. B (MQTT broker) | Out of scope here | Pi setup, [#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20) |
+| Comm. B (MQTT broker) | Nothing yet: the broker accepts anyone | Security module, [#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100) |
 | SSH and remote access to the Pi | Keys and Tailscale | [pi/access.md](../pi/access.md) |
 
 ## Roles and routes
@@ -25,19 +27,21 @@ without extra infrastructure on the Pi.
 | Role | Who | Gets |
 |---|---|---|
 | anonymous | Anyone on the network | Only `/health`, Swagger and the login |
-| `user` | End users, through UI1 (D24) | Ranking, criteria, rooms, facilities, events, latest readings |
-| `admin` | The administrator, through UI2 | Everything a user gets, the history routes and the account routes |
-| `client` | Third-party developers | Stretch goal, see [Stretch](#stretch-third-party-tokens) |
+| `user` | End users, through UI1 (D24) | Ranking, criteria, rooms, facilities, events, readings with their history and gaps, active alerts, own password |
+| `admin` | The administrator, through UI2 | Everything a user gets, sensor status, alert history and handling, and the account routes |
 
-The admin routes are the ones marked `bearerAuth` in [`pi/openapi.yaml`](../../../pi/openapi.yaml):
+Third-party developers use a normal `user` account ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)).
+
+The protected routes are the ones marked `bearerAuth` in [`pi/openapi.yaml`](../../../pi/openapi.yaml):
 
 | Route | Access |
 |---|---|
-| `GET /api/v1/rooms/{roomId}/readings` | admin |
-| `GET /api/v1/rooms/{roomId}/gaps` | admin |
+| `GET /api/v1/rooms/{roomId}/readings`, `/gaps` | user or admin; always needs a login, also with `USER_LOGIN_REQUIRED=0` |
+| `GET /api/v1/alerts/history`, `POST /api/v1/alerts/{alertId}/acknowledge`, `/close` | admin |
 | `GET /api/v1/sensors/status` | admin |
 | `GET`, `POST /api/v1/users`, `DELETE /api/v1/users/{username}` | admin |
-| Ranking, criteria, rooms, facilities, events, latest readings | user or admin (D24) |
+| Ranking, criteria, rooms, facilities, events, latest readings, active alerts | user or admin (D24) |
+| `POST /api/v1/auth/password` | user or admin, for their own account only |
 | `POST /api/v1/auth/login`, `/health`, Swagger | public |
 
 Every route marked `bearerAuth` in the contract lists its roles in `x-roles`. A new admin route is protected by
@@ -50,9 +54,9 @@ page yet (default on; it has no effect while the checks are off).
 - Accounts are rows of the table `app_user` (migration `004_app_user.sql`): username (3 to 64 letters, digits or
   `. _ @ -`, unique without regard to case), Argon2id hash, role `user` or `admin`, creation time.
 - The administrator of the environment (below) is the first account and cannot be deleted through the API. It creates
-  the others with `POST /api/v1/users` (password of 12 characters or more). Who may have an account and how people
-  get one is the proposal of Grégoire in [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93); this is the
-  mechanism it can use.
+  the others with `POST /api/v1/users` (password of 12 characters or more). There is no
+  self-registration. The administrator hands over a first password, which the user then changes with
+  `POST /api/v1/auth/password` (current and new password; wrong ones count as failed logins). Usernames are pseudonyms: do not use a full name.
 - Failed logins are counted per username (5 in a minute, then `429`), and 100 in a minute for all names together, so
   one person cannot lock out the others and guessing many names stays expensive.
 - A deleted account keeps working until its token expires (one hour, no revocation, D21).
@@ -74,7 +78,7 @@ page yet (default on; it has no effect while the checks are off).
 | Format and library | JWT, PyJWT |
 | Algorithm | `HS256`; verification accepts `HS256` only (no `none`, no algorithm taken from the token) |
 | Secret | `JWT_SECRET`, at least 32 random bytes. With auth enabled, the service refuses to start if it is missing or shorter |
-| Claims | `sub` (username), `roles: ["admin"]`, `iat`, `exp`, `iss: roomrank-pi`, `aud: roomrank-api`; all required and checked |
+| Claims | `sub` (username), `roles` (`["user"]` or `["admin"]`), `iat`, `exp`, `iss: roomrank-pi`, `aud: roomrank-api`; all required and checked |
 | Lifetime | 1 h, 30 s leeway. No refresh route: the admin logs in again |
 | Logout | UI2 forgets the token. There is no server-side revocation |
 | Revoke every token | Change `JWT_SECRET` and restart the service |
@@ -83,22 +87,23 @@ page yet (default on; it has no effect while the checks are off).
 
 - `require_admin()` in [`pi/app/api/deps.py`](../../../pi/app/api/deps.py) stays the single place that decides
   access, so routes do not change when the rules do.
-- A missing, malformed, expired or wrongly signed token, or one without the `admin` role, gives `401`
+- A missing, malformed, expired or wrongly signed token gives `401`
   `unauthorized` with the usual `{code, message}` body and a `WWW-Authenticate: Bearer` header. One message for all
-  these cases. `403` stays reserved for the `client` stretch goal.
+  these cases. A valid token with the wrong role gives `403` `forbidden`, so that a UI does not end a good session
+  ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)).
 - Login answers:
 
   | Status | Code | When |
   |---|---|---|
-  | `200` | | `{token, expiresAt}` |
+  | `200` | | `{token, expiresAt, role}` |
   | `400` | `invalid_parameter` | Username or password missing, empty or too long |
   | `401` | `login_failed` | Wrong username or password |
   | `429` | `too_many_attempts` | 5 failed logins within a minute; `Retry-After` gives the seconds to wait |
   | `501` | `login_unavailable` | No admin account configured and checks off (simulator mode); UI2 opens a demo session |
 
-- The failed logins are counted **for the admin account, not per IP address**: behind Caddy every request reaches the
+- The failed logins are counted **per account, not per IP address**: behind Caddy every request reaches the
   service from the same address, and a forwarded address could be faked on port 8000. Once 5 failures fall within a
-  minute, every login is refused, the right password too, until the oldest is a minute old. An attempt counts from
+  minute, every login for that name is refused, the right password too, until the oldest is a minute old. An attempt counts from
   the moment it arrives until its password proves right, so parallel attempts cannot get past the limit. Failed and
   blocked logins are logged, without the username (people type their password there by mistake). The count is in memory,
   which is correct because the service runs one worker ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)),
@@ -156,9 +161,9 @@ no CORS permission, and `CORS_ORIGINS` (D19) only matters for pages served from 
 | Direct calls to the service (port 8000) | **No** | Still published for dev servers and tests; bypasses Caddy |
 
 On plain HTTP the admin password and the token can be read by anyone on the same network. We accept this for the
-demo because the network is closed, the data is not personal and the token lasts one hour.
+demo because the network is closed, the accounts are pseudonyms and the token lasts one hour.
 
-HTTPS is a stretch goal and now only a configuration change: give the Caddyfile a site name with `tls internal`
+HTTPS is part of the security module ([#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100)) and only a configuration change: give the Caddyfile a site name with `tls internal`
 (Caddy's own local certificate authority) and publish port 443. Browsers then warn until the Caddy root certificate
 is trusted on the demo machine. It protects the login only if port 8000 is no longer published, or bound to
 `127.0.0.1`.
@@ -167,17 +172,17 @@ is trusted on the demo machine. It protects the login only if port 8000 is no lo
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| Plain HTTP on the lab network | Password and token readable on that network | Closed network; 1 h tokens; HTTPS in Caddy as a stretch |
+| Plain HTTP on the lab network | Password and token readable on that network | Closed network; 1 h tokens; HTTPS in Caddy planned ([#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100)) |
 | No server-side revocation | A stolen token works until it expires | 1 h lifetime; changing `JWT_SECRET` revokes all |
-| One shared admin account | No record of which person did what | Read-only admin side; nothing to undo |
-| Rate limit per account, in memory | Someone on the network can block the admin's login for a minute at a time; a restart resets the count | Closed network; one worker; a valid token keeps working meanwhile; the Argon2 hash is slow to brute-force anyway |
+| The first admin account is shared | No record of which person used it | Give each administrator an account of their own; keep the shared one for set-up |
+| Bookings link an account to a room and a time | Someone with access to the database could see who sits where | Pseudonyms only; the link is deleted 30 days after the event; the calendar service never gets the username (D25) |
+| Rate limit per account, in memory | Someone on the network can block one account's login for a minute at a time; a restart resets the count | Closed network; one worker; a valid token keeps working meanwhile; the Argon2 hash is slow to brute-force anyway |
 
-## Stretch: third-party tokens
+## Third-party developers
 
-The API bonus (option 2 in #7, US17): a `client` role for third parties. `POST /api/v1/auth/token` exchanges a
-`client_id` and `client_secret` for a JWT with `roles: ["client"]`, the same claim shape as the web services'
-tokens. `require_admin()` becomes `require_role(...)`, the history routes accept `admin` or `client`, and the ranking
-stays public. Same mechanism, no redesign.
+A developer gets a `user` account and logs in with `POST /api/v1/auth/login`, like a UI. In Swagger, the button
+**Authorize** takes the token. The brief asks for APIs that are "public first" and secured as a bonus; we go straight to
+the bonus: the documentation is public, the data needs a token ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)).
 
 ## Rejected
 
@@ -186,6 +191,7 @@ stays public. Same mechanism, no redesign.
 | HTTP basic auth | Loses the JWT bonus; the browser sends the password on every request |
 | RS256 | Only helps when the server that issues tokens and the one that checks them differ; here they are the same process |
 | JWT for end users | Rejected in D21 because D11 kept rankings public; D24 reverses that and extends this mechanism to users |
+| A separate `client` role with its own tokens | A second mechanism to secure, for no gain over a user account ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)) |
 | Token in `localStorage` | Outlives the session and is readable by any script on the page |
 
 ## Checks

@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.errors import ApiError
+from app.services.alert_service import AlertService
 from app.services.auth_service import AuthService, Forbidden, NotAuthorized
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
@@ -28,6 +29,7 @@ class Container:
     gaps: GapService
     criteria: CriteriaService
     auth: AuthService
+    alerts: AlertService
 
 
 def container(request: Request) -> Container:
