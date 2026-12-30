@@ -55,6 +55,16 @@ services:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     ports: ["1883:1883"]  # the sensor node publishes here
     restart: unless-stopped
+  demo:  # DEMO DATA for Room_2 to Room_5 (issue #88). Only runs when started by name: docker compose up -d demo
+    profiles: ["demo"]
+    build: .  # same image as api: it already has paho-mqtt
+    command: python /srv/sensors-tools/demo_publisher.py --broker mqtt ${DEMO_OPTIONS:-}
+    environment:
+      TZ: Europe/Luxembourg  # the simulated day follows the building's clock
+    volumes:
+      - ../sensors/tools:/srv/sensors-tools:ro
+    depends_on: [mqtt]
+    restart: unless-stopped
   db:
     image: postgres:16-alpine
     environment:
