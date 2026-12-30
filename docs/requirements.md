@@ -25,7 +25,7 @@ with a score for each room and the reasons behind it.
 - One building with a few instrumented rooms (the project uses 3 sample rooms: A, B, C).
 - Each room has one sensor node (Arduino) reporting to a central Raspberry Pi.
 - The shared university agenda and the room facilities already exist as web services; the team provides or mocks them.
-- Users are not logged in to read rankings (public API first); administrators log in.
+- Every user logs in before reading rankings or booking (decision D24, [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)); the brief's "publicly available first" applies to the Swagger documentation and is kept in mind for third-party tokens. Until the Pi side is done ([#98](https://github.com/Lem0n3de8/IOT-Group-2/issues/98)) the ranking API stays open.
 - Default comfort profiles come from European or national standards; users can adjust them.
 - The system advises, it does not book rooms.
 
