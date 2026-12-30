@@ -1,26 +1,35 @@
 @startuml 07-deployment-view
 skinparam shadowing false
 
-node "Room A, B, C" {
-  node "Arduino + sensors" as Ard
+node "Room_1" {
+  node "Arduino Uno + sensors" as Ard
 }
-node "Raspberry Pi 4 Model B (4 GB)\nRaspberry Pi OS Lite" as Pi {
-  node "Mosquitto (MQTT broker)" as Broker
-  artifact "RoomRank service (1 worker):\ningest, sync, ranking, REST API" as App
-  database "database" as DB
+node "Raspberry Pi 4 Model B (4 GB), Raspberry Pi OS Lite, Docker Compose" as Pi {
+  node "web (Caddy)" as Web {
+    artifact "UI1 / UI2 files" as UIF
+  }
+  node "mqtt (Mosquitto)" as Broker
+  artifact "api, 1 worker:\ningest, sync, ranking, login, REST API" as App
+  database "db (PostgreSQL)" as DB
+  node "facilities service" as Fac
+  node "calendar service" as Cal
+  artifact "demo publisher\n(Room_2 to Room_5)" as Demo
 }
-cloud "University network" {
-  node "Calendar service" as Cal
-  node "Facilities service" as Fac
-}
-node "User device (browser)" as Browser {
-  artifact "UI1 / UI2" as UI
+node "User device" as Dev {
+  artifact "Browser" as Browser
 }
 
 Ard --> Broker : Comm. B (MQTT over Ethernet)
+Demo --> Broker : simulated readings
 Broker --> App : subscribe
 App --> DB
-Pi --> Cal : Comm. D
-Pi --> Fac : Comm. C
-Browser --> Pi : Comm. E (HTTP/JSON)
+App --> Cal : Comm. D (HTTP)
+App --> Fac : Comm. C (HTTP)
+Browser --> Web : Comm. E (HTTP/JSON, JWT)
+Web --> App
+note bottom of Cal
+  Facilities and calendar service
+  stand in for the systems
+  of the university
+end note
 @enduml

@@ -107,6 +107,8 @@ Details: [#1](https://github.com/Lem0n3de8/IOT-Group-2/issues/1).
 
 - Rooms without hardware are simulated by a separate tool, not by the Arduino (#88): the Uno's flash is 94 % full, and
   extra rooms on the node would go offline together with it and mix invented values with the real measurements.
+- The node is switched on on request, not all the time. The Uno's flash is about 94 % full, so an extra sensor for alerts
+  must do without a large library ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)).
 
 ## Contribution to the report
 

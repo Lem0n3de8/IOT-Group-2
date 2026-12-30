@@ -26,19 +26,33 @@ rectangle "RoomRank" {
     usecase "UC7 Read the ranking\nthrough the API" as UC7
     usecase "UC8 Report sensor data" as UC8
     usecase "UC9 Synchronise calendar\nand facilities" as UC9
+    usecase "UC10 Book a room" as UC10
+    usecase "UC11 Manage accounts" as UC11
+    usecase "UC12 Handle an alert" as UC12
+    usecase "UC13 Edit a room" as UC13
 }
 
 User --> UC1
 User --> UC2
+User --> UC10
 Administrator --> UC3
 Administrator --> UC4
+Administrator --> UC11
+Administrator --> UC12
+Administrator --> UC13
+User --> UC5
 Administrator --> UC5
+Dev --> UC5
 Dev --> UC6
 Dev --> UC7
 Node --> UC8
+Node --> UC12
 Cal --> UC9
 Fac --> UC9
 
-UC3 ..> UC5 : <<include>>
-UC4 ..> UC5 : <<include>>
+UC10 ..> UC1 : <<extend>>
+Cal --> UC10
+Fac --> UC13
+note "Every use case of a person\nincludes UC5 Log in (D24)" as N1
+N1 .. UC5
 @enduml

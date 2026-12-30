@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: RoomRank API
-  version: 0.5.0-draft
+  version: 0.6.0-draft
   description: |
     Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
     against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
@@ -641,7 +641,7 @@ components:
           items: { $ref: '#/components/schemas/Quantity' }
     Ranking:
       type: object
-      required: [generatedAt, weights, consistencyRatio, rooms, emptyReason]
+      required: [generatedAt, weights, consistencyRatio, rooms, emptyReason, excluded]
       properties:
         generatedAt: { type: string, format: date-time }
         weights:
@@ -661,3 +661,21 @@ components:
           description: |
             Null unless `rooms` is empty: then the filter that removed the most rooms, `no_rooms` when no room is
             known yet, or `calendar_unknown` when the bookings have never been read (no room can be called free).
+        excluded:
+          type: array
+          description: |
+            The rooms that are not in `rooms`, ordered by room id, each with every filter it failed. Empty with
+            `calendar_unknown`, because then no room was checked.
+          items: { $ref: '#/components/schemas/ExcludedRoom' }
+    ExcludedRoom:
+      type: object
+      required: [room, reasons]
+      properties:
+        room: { $ref: '#/components/schemas/Room' }
+        reasons:
+          type: array
+          minItems: 1
+          description: |
+            `facility`: a required facility is missing or too few; `seats`: too few seats; `accessible`: not marked
+            accessible; `calendar`: no free slot of the requested length in the time window.
+          items: { type: string, enum: [facility, seats, accessible, calendar] }
