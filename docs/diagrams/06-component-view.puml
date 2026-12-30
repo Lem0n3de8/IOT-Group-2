@@ -3,7 +3,7 @@ skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
-package "Room (x3)" {
+package "Room_1 (Room_2 to Room_5 simulated)" {
   [Sensors\n(temperature, humidity,\nsound, light, air quality,\npressure)] as Sensors
   [Sensor node\n(Arduino)] as Node
 }
@@ -13,6 +13,8 @@ package "Raspberry Pi" {
   [Sync] as Sync
   database "Database" as DB
   [Ranking logic\n(compliance + MCDM)] as Logic
+  [Accounts and login] as Auth
+  [Booking (planned)] as Book
   [REST API 1\ninput data] as API1
   [REST API 2\nranking] as API2
   [Swagger docs] as Swagger
@@ -38,7 +40,14 @@ Sync --> DB
 API1 --> DB
 API2 --> Logic
 Logic --> DB
+API1 --> Auth
+API2 --> Auth
+Auth --> DB
+Book --> Auth
+Book --> Cal : Comm. D (write)
+UI1 --> Book
 UI1 --> API2 : Comm. E (REST)
+UI1 --> API1
 UI1 --> Swagger
 UI2 --> API1 : Comm. E (REST)
 Third --> API1 : Comm. E (REST)

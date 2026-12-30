@@ -14,6 +14,7 @@ PostgreSQL (decision D14). The schema is built by the files in `pi/migrations/`;
 | `sensor_gap` with a nullable end | An open gap means the sensor is silent now (state diagram 09) |
 | `calendar_event` holds time and room only | No names in the database at all (NFR5) |
 | `source_sync` | Reserved for the age of the last good facilities and calendar data. **Not written yet**: the last sync time lives in memory and is lost on restart |
+| `app_user` with a role and an Argon2id hash | Accounts for the closed UI (D24); the administrator from the environment (D21) is not stored. Names are unique ignoring case. No personal data beyond the name |
 | `timestamptz` everywhere, stored as UTC | NFR14 |
 
 ## Storage budget (NFR13)

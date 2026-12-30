@@ -8,8 +8,8 @@ Design, contracts and decisions: [docs/components/ml/](../docs/components/ml/REA
 
 ## Interfaces
 
-- Criteria and scoring model consumed by the Raspberry Pi ([pi/](../pi/)). Boundary to be agreed (open decision).
+- Criteria and scoring model consumed by the Raspberry Pi ([pi/](../pi/)).
 
 ## Stack and run instructions
 
-TBD. Decided in a `Decision:` issue, then written here.
+The criteria file is loaded by the Pi; nothing runs here. Format, delivery and checks: [docs/components/ml/](../docs/components/ml/README.md).

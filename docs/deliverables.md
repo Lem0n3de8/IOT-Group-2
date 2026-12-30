@@ -36,4 +36,16 @@ The presentation is 12 minutes in total including the demo. The lecturer stops p
 | 2027-01-19 | IoT final exam |
 | Mid-January | Project deadline mentioned in class; the email date above (2027-01-25) is the submission date |
 
-Hardware lent for the project must be returned tidily, otherwise points are lost.
+## Our own dates
+
+| Date | What |
+|---|---|
+| Wed 6 Jan 2027 | Core complete: ranking page, preferences, calendar view, criteria (M2) |
+| Mon 11 Jan 2027 | Extensions complete |
+| Wed 13 Jan 2027, 13:00 | Code freeze, joint test and demo planning (M3) |
+| Sun 17 Jan 2027 | Report ready inside the team |
+| Fri 29 Jan 2027 | Work on the presentation starts |
+
+What counts as core and extension: [requirements.md](requirements.md) section 1.
+
+Hardware lent for the project must be returned tidily, otherwise points are lost. We return it after the pitch, because the demo needs it.
