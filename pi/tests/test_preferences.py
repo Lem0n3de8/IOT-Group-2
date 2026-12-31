@@ -32,9 +32,11 @@ def client(request):
         from app.repositories.postgres import Database
 
         assert URL.rstrip("/").rsplit("/", 1)[-1].endswith("_test")
-        with Database(URL).connect() as conn:
+        db = Database(URL)
+        with db.connect() as conn:
             conn.execute("DROP SCHEMA public CASCADE")
             conn.execute("CREATE SCHEMA public")
+        db.close()
     url = URL if request.param == "postgres" else None
     return TestClient(create_app(Settings(simulator=True, auth_enabled=True, database_url=url, **AUTH)))
 

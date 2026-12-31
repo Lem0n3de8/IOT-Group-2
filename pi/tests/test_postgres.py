@@ -21,7 +21,8 @@ def db():
     with database.connect() as conn:
         conn.execute("DROP SCHEMA public CASCADE")
         conn.execute("CREATE SCHEMA public")
-    return database
+    yield database
+    database.close()
 
 
 def test_migrations_apply_once_and_are_idempotent(db):
@@ -115,3 +116,48 @@ def test_user_accounts_are_stored_once_per_name_without_case(db):
     assert repo.set_password("alice", "new") and repo.get("Alice").password_hash == "new"
     assert not repo.set_password("nobody", "new")
     assert repo.remove("alice") and not repo.remove("alice")
+
+
+def backend(conn):
+    return conn.execute("SELECT pg_backend_pid()").fetchone()[0]
+
+
+def test_a_connection_is_used_again(db):
+    with db.connect() as conn:
+        first = backend(conn)
+    with db.connect() as conn:
+        assert backend(conn) == first
+
+
+def test_two_users_at_once_never_share_a_connection(db):
+    with db.connect() as one, db.connect() as two:
+        assert backend(one) != backend(two)
+
+
+def test_an_error_rolls_back_and_the_connection_stays_usable(db):
+    with db.connect() as conn:
+        conn.execute("CREATE TABLE t (a int PRIMARY KEY)")
+    with pytest.raises(psycopg.errors.UniqueViolation), db.connect() as conn:
+        conn.execute("INSERT INTO t VALUES (1)")
+        conn.execute("INSERT INTO t VALUES (1)")
+    with db.connect() as conn:
+        assert conn.execute("SELECT count(*) FROM t").fetchone()[0] == 0
+
+
+def test_a_dropped_connection_is_replaced(db):
+    """The database container restarts while the service keeps running (NFR2)."""
+    with db.connect() as conn:
+        old = backend(conn)
+    with psycopg.connect(URL) as other:
+        other.execute("SELECT pg_terminate_backend(%s)", (old,))
+    with db.connect() as conn:
+        assert backend(conn) != old
+
+
+def test_only_a_few_idle_connections_are_kept(db):
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        for _ in range(db.MAX_IDLE + 3):
+            stack.enter_context(db.connect())
+    assert len(db._idle) == db.MAX_IDLE

@@ -7,8 +7,8 @@ Rules:
   stored once.
 * All timestamps are ``timestamptz``, read and written in UTC (NFR14).
 * No business rules here. Staleness, ranges and filters belong to services.
-* A connection per operation: simple and enough for this load (a few messages per second). Move to a pool if the
-  ingest rate grows.
+* Every operation is one transaction. Connections are kept and used again: opening one takes longer on the Pi than
+  the query itself, and a ranking needs several queries per room.
 * The facilities sync never deletes a room: deleting would cascade to its sensors and readings. Removing a room is
   a deliberate act, not a side effect of a sync.
 * Retention and aggregation of old readings: decision #65.
@@ -16,8 +16,11 @@ Rules:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import UTC, datetime
+from threading import Lock
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -38,13 +41,54 @@ from app.domain.models import (
 
 
 class Database:
-    """Holds the connection string. ``connect`` always sets the session time zone to UTC."""
+    """Holds the connection string and the idle connections. The session time zone is always UTC."""
+
+    MAX_IDLE = 10  # more may be open at a busy moment; the extra ones are closed after use
 
     def __init__(self, url: str) -> None:
         self._url = url
+        self._idle: list[psycopg.Connection] = []
+        self._lock = Lock()  # routes run in a thread pool, ingest and jobs in their own threads
 
-    def connect(self) -> psycopg.Connection:
-        return psycopg.connect(self._url, options="-c timezone=UTC")
+    @contextmanager
+    def connect(self) -> Iterator[psycopg.Connection]:
+        """One transaction: committed on leaving the block, rolled back on an error."""
+        conn = self._take()
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            with suppress(psycopg.Error):  # a lost connection cannot roll back; the first error is the one to report
+                conn.rollback()
+            raise
+        finally:
+            self._give_back(conn)
+
+    def _take(self) -> psycopg.Connection:
+        while True:
+            with self._lock:
+                conn = self._idle.pop() if self._idle else None
+            if conn is None:  # fails at once while the database is down, nothing waits for a free connection
+                return psycopg.connect(self._url, options="-c timezone=UTC")
+            try:
+                conn.execute("SELECT 1")  # the database may have restarted since the last use
+                return conn
+            except psycopg.Error:
+                conn.close()
+
+    def _give_back(self, conn: psycopg.Connection) -> None:
+        with self._lock:
+            if not conn.closed and len(self._idle) < self.MAX_IDLE:
+                self._idle.append(conn)
+                return
+        conn.close()
+
+    def close(self) -> None:
+        """Close the idle connections. The object stays usable."""
+        with self._lock:
+            idle, self._idle = self._idle, []
+        for conn in idle:
+            conn.close()
 
     def ping(self) -> bool:
         try:

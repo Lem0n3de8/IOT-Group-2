@@ -150,6 +150,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             job.cancel()
         if mqtt:
             mqtt.stop()
+        if database:
+            database.close()
 
     app = FastAPI(
         title="RoomRank API",
