@@ -31,7 +31,7 @@ Who gives what to whom, who asks for it, in which format and what happens when i
 | F7 | Pi | Daniel | Dataset of readings for training and analysis | Daniel requests (API 1 export or database dump) | The same JSON as API 1, or CSV | Once, then on demand |
 | F8 | Daniel | Pi | Criteria and profile file, model artifact | Delivered by pull request into `ml/` | [`ml/criteria.json`](../ml/criteria.json) and [`ml/criteria.schema.json`](../ml/criteria.schema.json); model format agreed in [#5](https://github.com/Lem0n3de8/IOT-Group-2/issues/5) | Per release |
 | F9 | Grégoire | Pi | Accounts, roles, token and booking rules | Rules written in the security document; Pi implements them | `docs/components/frontend-admin/security.md` | Once, then on change |
-| F10 | UI1, through the Pi | Calendar service | New and cancelled bookings, room and time only (planned, [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94)) | User; the Pi writes with a `calendar_editor` token | Comm. D, [comm-c-d-contract.md](comm-c-d-contract.md) | On user action |
+| F10 | UI1, through the Pi | Calendar service | New and cancelled bookings, room and time only | User; the Pi writes with a `calendar_editor` token | Comm. D, [comm-c-d-contract.md](comm-c-d-contract.md) | On user action |
 | F11 | UI2, through the Pi | Facilities service | Changed room data (planned, [#91](https://github.com/Lem0n3de8/IOT-Group-2/issues/91)) | Administrator; the Pi writes with a `facility_admin` token | Comm. C, [comm-c-d-contract.md](comm-c-d-contract.md) | On user action |
 
 Only `Room_1` has a real node. The other four rooms are played by a demo publisher that uses F1 like a real node

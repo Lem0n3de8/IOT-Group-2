@@ -9,6 +9,7 @@ from app.domain.criteria import Criterion
 from app.domain.models import (
     UNITS,
     Alert,
+    Booking,
     CalendarEvent,
     Facility,
     PreferenceSet,
@@ -214,6 +215,25 @@ class AlertOut(BaseModel):
             endedAt=a.ended_at,
             closedByAdmin=a.closed_by_admin,
         )
+
+
+class BookingIn(BaseModel):
+    start: UtcDatetime
+    end: UtcDatetime
+
+
+class BookingOut(BaseModel):
+    """Without the account: an administrator sees that a room is booked, not by whom (NFR5)."""
+
+    id: str
+    roomId: str
+    start: datetime
+    end: datetime
+    mine: bool
+
+    @staticmethod
+    def of(b: Booking, account: str) -> BookingOut:
+        return BookingOut(id=b.event_id, roomId=b.room_id, start=b.start, end=b.end, mine=b.account == account)
 
 
 Finite = Annotated[float, Field(allow_inf_nan=False)]

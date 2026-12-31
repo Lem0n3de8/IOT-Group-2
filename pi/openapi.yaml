@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: RoomRank API
-  version: 0.7.0-draft
+  version: 0.8.0-draft
   description: |
     Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
     against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
@@ -23,8 +23,8 @@ info:
     use the ranking, criteria, rooms, facilities, events and readings; the sensor status and the account routes are
     admin-only. Each operation lists the roles allowed in `x-roles`. No or an invalid token gives `401`; a valid
     token with the wrong role gives `403`. A developer uses a normal user account. The checks are on unless the service runs in simulator mode (`AUTH_ENABLED`); `USER_LOGIN_REQUIRED=0`
-    switches off only the user check while a front end has no login yet; readings over a period, gaps and
-    preference sets need a login even then. Tokens last one hour, without a refresh
+    switches off only the user check while a front end has no login yet; readings over a period, gaps,
+    preference sets and bookings need a login even then. Tokens last one hour, without a refresh
     route: the person logs in again.
 
     CORS: if the UIs are served from another origin than the Pi, the Pi must allow it (depends on decision #10).
@@ -36,6 +36,8 @@ tags:
   - name: API 2 - Ranking
   - name: Alerts
     description: Dangers in a room (emergency module). A hint, not a replacement for the alarm system of the building.
+  - name: Bookings
+    description: Extension. Book a free slot from the ranking; the event itself is kept by the calendar service.
   - name: Preferences
     description: Named sets of needs, comparisons and profiles, private to the logged-in account.
   - name: Auth
@@ -401,6 +403,108 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AlertId'
       responses: *alertChange
+  /api/v1/rooms/{roomId}/bookings:
+    post:
+      tags: [Bookings]
+      summary: Book a room
+      description: |
+        Send the `freeSlot` of the ranking, or another free time. A booking lasts 15 minutes to 4 hours, starts at most
+        15 minutes ago, ends within the next 14 days, and an account has at most 5 bookings that are not over.
+        Seconds are cut off. The calendar service decides whether the room is free. The next ranking knows the booking.
+      operationId: bookRoom
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start, end]
+              properties:
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Booked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            Not booked: someone else has the room during this time (code `slot_taken`), the account has 5 bookings
+            (`limit_reached`), or the room has an active alert (`room_alert`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '501': &noBooking
+          description: The Pi has no secret for the calendar service (code `booking_unavailable`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': &noCalendar
+          description: The calendar service does not answer, nothing was changed (code `calendar_unavailable`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/bookings:
+    get:
+      tags: [Bookings]
+      summary: Your bookings
+      description: Bookings that are not over, earliest first. Who made a booking is never part of the answer.
+      operationId: listBookings
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: all
+          in: query
+          description: True lists the bookings of every account. Administrators only, others get `403`.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Bookings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/bookings/{bookingId}:
+    delete:
+      tags: [Bookings]
+      summary: Cancel a booking
+      description: Your own booking, or any booking as an administrator. The slot is free again at once.
+      operationId: cancelBooking
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '204': { description: Cancelled }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: No such booking, it is over, or it belongs to another account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '501': *noBooking
+        '503': *noCalendar
   /api/v1/preferences:
     get:
       tags: [Preferences]
@@ -763,6 +867,15 @@ components:
         acknowledgedAt: { type: string, format: date-time, nullable: true }
         endedAt: { type: string, format: date-time, nullable: true }
         closedByAdmin: { type: boolean }
+    Booking:
+      type: object
+      required: [id, roomId, start, end, mine]
+      properties:
+        id: { type: string }
+        roomId: { type: string, example: Room_1 }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        mine: { type: boolean, description: Made by the logged-in account. }
     PreferenceSetInput:
       type: object
       required: [name]

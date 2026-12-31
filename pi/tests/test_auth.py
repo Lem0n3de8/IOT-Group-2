@@ -31,7 +31,7 @@ AUTH = {"admin_username": "admin", "admin_password_hash": HASH, "jwt_secret": SE
 CONTRACT = yaml.safe_load((Path(__file__).parents[1] / "openapi.yaml").read_text())
 NOW = datetime.now(UTC)
 HISTORY = ("/api/v1/rooms/Room_1/readings", "/api/v1/rooms/Room_1/gaps")  # always needs a login
-PERSONAL = ("/api/v1/preferences",)  # so do routes about the caller
+PERSONAL = ("/api/v1/preferences", "/api/v1/bookings")  # so do routes about the caller
 WINDOW = {"from": (NOW - timedelta(hours=1)).isoformat(), "to": NOW.isoformat()}
 
 

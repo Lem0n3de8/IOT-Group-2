@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import UTC, datetime, timedelta
 
 from app.ports.sources import CalendarSource, FacilitiesSource
@@ -33,6 +34,7 @@ class SyncService:
             window_days,
         )
         self._history = timedelta(days=history_days)  # past bookings, for API 1 and the admin plots
+        self._calendar_lock = threading.Lock()
         self.last_error: str | None = None
         self.last_ok_at: datetime | None = None  # last time both sources synced (shown in /health)
         self.calendar_ok_at: datetime | None = None  # last time the calendar alone was read
@@ -45,10 +47,7 @@ class SyncService:
         except Exception as exc:  # keep the last good data
             errors.append(f"facilities: {exc}")
         try:
-            now = self._clock()
-            start, end = now - self._history, now + timedelta(days=self._days)
-            self._rooms.replace_events(self._calendar.fetch(start, end), start, end)
-            self.calendar_ok_at = now
+            self._read_calendar()
         except Exception as exc:
             errors.append(f"calendar: {exc}")
         self.last_error = "; ".join(errors) or None
@@ -57,3 +56,17 @@ class SyncService:
         if errors:
             log.warning("sync failed, keeping last good data: %s", self.last_error)
         return not errors
+
+    def _read_calendar(self) -> None:
+        with self._calendar_lock:  # an older answer must never overwrite a newer one
+            now = self._clock()
+            start, end = now - self._history, now + timedelta(days=self._days)
+            self._rooms.replace_events(self._calendar.fetch(start, end), start, end)
+            self.calendar_ok_at = now
+
+    def refresh_calendar(self) -> None:
+        """Read the calendar at once, after a booking or a cancellation. If that fails, the next sync does it."""
+        try:
+            self._read_calendar()
+        except Exception as exc:
+            log.warning("calendar not read after a booking, the next sync will: %s", exc)

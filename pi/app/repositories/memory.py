@@ -6,6 +6,7 @@ from threading import Lock
 
 from app.domain.models import (
     Alert,
+    Booking,
     CalendarEvent,
     Facility,
     PreferenceSet,
@@ -249,3 +250,37 @@ class MemoryPreferenceRepository:
     def remove_all(self, owner: str) -> None:
         with self._lock:
             self._sets = {i: (o, s) for i, (o, s) in self._sets.items() if o != owner}
+
+
+class MemoryBookingRepository:
+    def __init__(self) -> None:
+        self._bookings: dict[str, Booking] = {}
+        self._lock = Lock()
+
+    def add(self, booking: Booking) -> None:
+        with self._lock:
+            self._bookings[booking.event_id] = booking
+
+    def get(self, event_id: str) -> Booking | None:
+        return self._bookings.get(event_id)
+
+    def ending_after(self, moment: datetime, account: str | None = None) -> list[Booking]:
+        found = [b for b in self._bookings.copy().values() if b.end > moment and account in (None, b.account)]
+        return sorted(found, key=lambda b: (b.start, b.room_id))
+
+    def remove(self, event_id: str) -> None:
+        with self._lock:
+            self._bookings.pop(event_id, None)
+
+    def disown(self, account: str) -> None:
+        with self._lock:
+            for b in list(self._bookings.values()):
+                if b.account == account:
+                    self._bookings[b.event_id] = replace(b, account=None)
+
+    def purge(self, before: datetime) -> int:
+        with self._lock:
+            old = [b.event_id for b in self._bookings.values() if b.end < before]
+            for event_id in old:
+                del self._bookings[event_id]
+        return len(old)

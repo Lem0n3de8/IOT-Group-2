@@ -9,16 +9,26 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.adapters.calendar_bookings import HttpBookingCalendar
 from app.adapters.criteria_file import CriteriaFile
 from app.adapters.jwt_auth import JwtArgon2Auth
 from app.adapters.mqtt_ingest import MqttIngest
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities, sensor_messages
 from app.adapters.web_sources import HttpCalendar, HttpFacilities
-from app.api import errors, routes_alerts, routes_auth, routes_input, routes_preferences, routes_ranking
+from app.api import (
+    errors,
+    routes_alerts,
+    routes_auth,
+    routes_bookings,
+    routes_input,
+    routes_preferences,
+    routes_ranking,
+)
 from app.api.deps import Container
 from app.config import Settings
 from app.repositories.memory import (
     MemoryAlertRepository,
+    MemoryBookingRepository,
     MemoryGapRepository,
     MemoryPreferenceRepository,
     MemoryReadingRepository,
@@ -29,6 +39,7 @@ from app.repositories.migrate import migrate
 from app.repositories.postgres import (
     Database,
     PostgresAlertRepository,
+    PostgresBookingRepository,
     PostgresGapRepository,
     PostgresPreferenceRepository,
     PostgresReadingRepository,
@@ -38,6 +49,7 @@ from app.repositories.postgres import (
 from app.scheduler import every
 from app.services.alert_service import AlertService
 from app.services.auth_service import AuthService
+from app.services.booking_service import BookingService
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
 from app.services.gap_service import GapService
@@ -58,6 +70,16 @@ def sources(settings: Settings):
     return facilities, calendar
 
 
+def booking_calendar(settings: Settings, calendar):
+    """Where bookings are written (D25): the web service, the demo calendar, or nowhere without a write secret."""
+    if not settings.calendar_url:
+        return calendar
+    if not settings.calendar_write_secret:
+        logging.getLogger(__name__).warning("COMM_CD_JWT_SECRET not set: booking is off")
+        return None
+    return HttpBookingCalendar(settings.calendar_url, settings.calendar_write_secret)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Application factory. Run with ``uvicorn app.main:create_app --factory`` (nothing happens at import time)."""
     settings = settings or Settings.from_env()
@@ -66,48 +88,69 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.database_url:
         database = Database(settings.database_url)
         migrate(database)  # fails fast if the database is unreachable or a migration was edited
-        readings, rooms, gap_repo, user_repo, alert_repo, preference_repo = (
+        readings, rooms, gap_repo, user_repo, alert_repo, preference_repo, booking_repo = (
             PostgresReadingRepository(database),
             PostgresRoomRepository(database),
             PostgresGapRepository(database),
             PostgresUserRepository(database),
             PostgresAlertRepository(database),
             PostgresPreferenceRepository(database),
+            PostgresBookingRepository(database),
         )
     else:
         logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
         readings, rooms, gap_repo = MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()
-        user_repo, alert_repo, preference_repo = (
+        user_repo, alert_repo, preference_repo, booking_repo = (
             MemoryUserRepository(),
             MemoryAlertRepository(),
             MemoryPreferenceRepository(),
+            MemoryBookingRepository(),
         )
     # One day more than the ranking may ask for, so the far end is already known between two syncs.
-    sync = SyncService(rooms, *sources(settings), window_days=settings.calendar_days + 1)
+    facilities, calendar = sources(settings)
+    sync = SyncService(rooms, facilities, calendar, window_days=settings.calendar_days + 1)
     gaps = GapService(readings, gap_repo, settings)
     alerts = AlertService(alert_repo, settings)
     ingest = IngestService(readings, rooms, settings, gaps=gaps, alerts=alerts)
     retention = RetentionService(readings, settings.retention_days)
     criteria = CriteriaService(CriteriaFile(settings.criteria_file))  # fails fast on an invalid delivery
     monitoring = MonitoringService(readings, settings)
+
+    def rooms_in_alert() -> set[str]:
+        return {a.room_id for a in alerts.active()}
+
     ranking = RankingService(
         rooms,
         monitoring,
         criteria,
         calendar_days=settings.calendar_days,
         calendar_read=lambda: sync.calendar_ok_at is not None,
-        rooms_in_alert=lambda: {a.room_id for a in alerts.active()},
+        rooms_in_alert=rooms_in_alert,
     )
     preferences = PreferenceService(preference_repo, ranking)
+    bookings = BookingService(
+        booking_repo,
+        rooms,
+        booking_calendar(settings, calendar),
+        rooms_in_alert=rooms_in_alert,
+        refresh=sync.refresh_calendar,
+        calendar_days=settings.calendar_days,
+    )
+
+    def forget(account: str) -> None:
+        """Nothing of a deleted account stays."""
+        preferences.forget(account)
+        bookings.forget(account)
+
     # Fails fast on a half or invalid configuration (decision D21).
     auth = AuthService(
         JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None,
         settings,
         user_repo,
-        on_delete=preferences.forget,
+        on_delete=forget,
     )
     container = Container(
-        CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth, alerts, preferences
+        CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth, alerts, preferences, bookings
     )
 
     if settings.simulator:  # demo data without hardware (decision D6)
@@ -136,6 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             asyncio.create_task(every(settings.gap_scan_interval_s, gaps.scan, "gap-scan")),
             asyncio.create_task(every(settings.sync_interval_s, sync.sync, "sync")),
             asyncio.create_task(every(3600, retention.run, "retention")),
+            asyncio.create_task(every(3600, bookings.purge, "booking-retention")),
             asyncio.create_task(every(settings.criteria_reload_interval_s, criteria.reload_if_changed, "criteria")),
         ]
         if settings.simulator:  # keep the demo alive: a simulated node pushes a round every interval
@@ -175,6 +219,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         routes_ranking.router,
         routes_alerts.router,
         routes_preferences.router,
+        routes_bookings.router,
         routes_auth.router,
     ):
         app.include_router(router)

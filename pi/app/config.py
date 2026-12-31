@@ -57,6 +57,8 @@ class Settings:
     mqtt_port: int = 1883
     facilities_url: str | None = None  # FACILITIES_URL: Comm. C service; unset: built-in demo rooms
     calendar_url: str | None = None  # CALENDAR_URL: Comm. D service; unset: built-in demo bookings
+    # COMM_CD_JWT_SECRET, shared with the calendar service: signs the write token of a booking (D25). Unset: no booking.
+    calendar_write_secret: str | None = field(default=None, repr=False)
     mqtt_topic_prefix: str = "confortroom"
     mqtt_username: str | None = None  # from the environment only, never in code or git
     mqtt_password: str | None = None
@@ -99,6 +101,7 @@ class Settings:
             mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
             facilities_url=os.environ.get("FACILITIES_URL") or None,
             calendar_url=os.environ.get("CALENDAR_URL") or None,
+            calendar_write_secret=os.environ.get("COMM_CD_JWT_SECRET") or None,
             mqtt_topic_prefix=os.environ.get("MQTT_TOPIC_PREFIX", "confortroom"),
             mqtt_username=os.environ.get("MQTT_USERNAME") or None,
             mqtt_password=os.environ.get("MQTT_PASSWORD") or None,

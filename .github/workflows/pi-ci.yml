@@ -63,6 +63,7 @@ jobs:
           {
             echo "ADMIN_USERNAME=admin"
             echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "COMM_CD_JWT_SECRET=$(openssl rand -hex 32)"
             echo "$password" | python tools/hash_password.py
           } >> .env
       - run: docker compose up -d --build

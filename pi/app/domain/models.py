@@ -101,6 +101,26 @@ class Alert:
 
 
 @dataclass(frozen=True)
+class Booking:
+    """An event in the calendar service that an account made through the Pi (D25)."""
+
+    event_id: str
+    room_id: str
+    account: str | None = field(repr=False)  # None once the account was deleted; never shown to other users (NFR5)
+    start: datetime
+    end: datetime
+    created_at: datetime
+
+
+class SlotTaken(Exception):
+    """The calendar refused the event: the room is booked during (part of) that time."""
+
+
+class CalendarUnavailable(Exception):
+    """The calendar did not answer or refused the Pi. Nothing is booked or cancelled."""
+
+
+@dataclass(frozen=True)
 class PreferenceSet:
     """Needs, comparisons and profiles a user saved under a name (US24). The fields mean the same as in a ranking."""
 

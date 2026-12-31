@@ -221,8 +221,8 @@ minimal page; the full UIs arrive in Release I.
 - BR4. An event that ends exactly when a slot starts, or starts exactly when it ends, does not make the room busy.
 - BR5. A quantity that a node does not deliver (failed read, air-quality sensor still warming up in the first two
   minutes) is missing data, not a value of zero.
-- BR6. A booking lies in the future and within the 14 days the Pi knows, lasts at most 4 h, and an account has at most
-  5 future bookings.
+- BR6. A booking starts at most 15 minutes ago (the ranking offers slots from now on), ends within the 14 days the Pi
+  knows, lasts 15 minutes to 4 h, and an account has at most 5 bookings that are not over.
 - BR7. The calendar service owns the bookings. A slot is free only if the calendar says so; if the calendar cannot be
   reached, nothing is booked.
 - BR8. A room with an active alert is not ranked and cannot be booked. Existing bookings stay. Acknowledging an alert does
@@ -354,16 +354,16 @@ The stack runs on the Raspberry Pi. The real sensor node was tested there on 202
 | FR20 accessibility filter | Done | |
 | FR21 interval configuration | Partial | One interval for all sensor types |
 | FR22 accounts | Partial | API done, also to change one's own password; missing: UI2 screen ([#97](https://github.com/Lem0n3de8/IOT-Group-2/issues/97)) |
-| FR23, FR24 booking, NFR17 | Not started | [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94); the calendar service already accepts bookings and refuses overlaps |
+| FR23, FR24 booking, NFR17 | Partial | API done, tested with parallel requests and against the calendar service; missing: UI1 screens ([#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94)) |
 | FR25 rooms left out | Partial | API done (`excluded` in the ranking); missing: UI1 screen ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37)) |
 | FR26 saved sets | Partial | API done (`/api/v1/preferences`); missing: UI1 screen ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37)) |
 | FR27 alerts | Partial | Pi done and tested with simulated messages; missing: the emergency sensor, the critical limits ([#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4)) and both UIs ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)) |
 | FR28 room editing | Not started | [#91](https://github.com/Lem0n3de8/IOT-Group-2/issues/91) |
 | FR29 booking calendar | Not started | [#89](https://github.com/Lem0n3de8/IOT-Group-2/issues/89) |
 | FR30 start page | Not started | [#99](https://github.com/Lem0n3de8/IOT-Group-2/issues/99) |
-| NFR1 ranking time | Partial | About 0.4 s for the 5 rooms on the Pi (2026-12-30); 10 rooms not measured there |
+| NFR1 ranking time | Done | 25 ms for the 5 rooms on the Pi, 95 % under 0.4 s with 10 requests at once (2026-12-31). The time grows with the number of rooms, so 10 rooms stay far below 2 s |
 | NFR2 recovery | Done | Node unplugged for 2.5 min: gap recorded, recovery without a restart ([#22](https://github.com/Lem0n3de8/IOT-Group-2/issues/22)) |
-| NFR3 no silent loss, NFR5 privacy, NFR8 interfaces, NFR9 portability, NFR10 formats | Done | Checked by the test suite and contract documents; NFR5 needs a second look when bookings store the account |
+| NFR3 no silent loss, NFR5 privacy, NFR8 interfaces, NFR9 portability, NFR10 formats | Done | Checked by the test suite and contract documents; for NFR5 a test checks that no answer about bookings names an account |
 | NFR4 token checks | Partial | 401 is tested on every protected route; 403 for a wrong role is missing ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)) |
 | NFR6, NFR7 usability of UI1 | Not started | Needs the ranking page ([#39](https://github.com/Lem0n3de8/IOT-Group-2/issues/39)) and three people outside the team |
 | NFR11 memory | Done | On the Pi (2026-12-30, little load): 284 MiB for the six containers, 485 MiB for the whole system including the operating system and Docker |

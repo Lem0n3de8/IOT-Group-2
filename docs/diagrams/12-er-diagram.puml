@@ -66,6 +66,15 @@ entity alert {
   ended_at : timestamptz <<null while active>>
   closed_by_admin : boolean
 }
+entity booking {
+  * event_id : text <<PK, id in the calendar service>>
+  --
+  room_id : text <<FK>>
+  account : text <<username, null once deleted>>
+  start_ts : timestamptz
+  end_ts : timestamptz
+  created_at : timestamptz
+}
 entity preference_set {
   * id : bigserial <<PK>>
   --
@@ -82,4 +91,6 @@ room ||--o{ calendar_event
 sensor ||--o{ reading
 sensor ||--o{ sensor_gap
 app_user |o..o{ preference_set
+app_user |o..o{ booking
+room ||--o{ booking
 @enduml

@@ -72,6 +72,16 @@ the default. Other accounts, also administrators, get `404`. A set is checked wi
 is saved; to use it, the UI sends its values as ranking parameters. Deleting an account deletes its sets. These routes
 need a login also with `USER_LOGIN_REQUIRED=0`; in the simulator without login everyone shares one demo account.
 
+### Booking (#94, D25)
+
+`POST /api/v1/rooms/{id}/bookings` with a `start` and an `end`, for example the `freeSlot` of the ranking, books a room for
+the logged-in account; `GET /api/v1/bookings` lists the own bookings and `DELETE /api/v1/bookings/{id}` cancels one.
+Administrators may list (`?all=true`) and cancel all of them, but do not see who made them. The event is created in the
+calendar service, which refuses overlaps; the Pi stores which account made it until 30 days after the event.
+
+Set `COMM_CD_JWT_SECRET` in `.env` (at least 32 bytes, `openssl rand -hex 32`). Compose gives it to the web services too.
+Without it, booking answers `501`. Without `CALENDAR_URL`, for example in the simulator, bookings go to the demo calendar.
+
 ### Alerts (#51)
 
 A node message with `"kind":"alert"` starts an alert, the next message without it ends it. `CRITICAL_LIMITS`, for example
@@ -145,9 +155,10 @@ if a change needs an arrow that is not in the list, change the design first, not
 | ingest with validation and ack-after-commit | broker accounts (#20) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
 | MQTT subscriber for Misael's node messages, tested with a real broker (#1) | |
-| admin login, user accounts and token checks on all routes (D21, D24, #45, #98) | booking (#94) |
+| admin login, user accounts and token checks on all routes (D21, D24, #45, #98) | |
 | sync service and scheduler, adapters for both web services, simulator that keeps pushing | end-to-end run on the Pi (`docs/components/pi/hardware-test.md`) |
 | reasons for rooms left out of the ranking, saved preference sets (#105) | |
+| booking through the calendar service (#94, D25) | |
 | emergency alerts from the node and from critical limits (#51) | test with the real emergency sensor; limits (#4) |
 | CORS for the UIs | use the broker's online/offline status to open gaps at once (#34) |
 | sensor gaps and status: scan, ingest hook, API routes (#34) | Pi setup and runbook (#20) |

@@ -27,6 +27,7 @@ from psycopg.types.json import Jsonb
 
 from app.domain.models import (
     Alert,
+    Booking,
     CalendarEvent,
     Facility,
     PreferenceSet,
@@ -475,3 +476,54 @@ class PostgresPreferenceRepository:
     def remove_all(self, owner: str) -> None:
         with self._db.connect() as conn:
             conn.execute("DELETE FROM preference_set WHERE owner = %s", (owner,))
+
+
+class PostgresBookingRepository:
+    _SELECT = "SELECT event_id, room_id, account, start_ts, end_ts, created_at FROM booking"
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    @staticmethod
+    def _booking(r) -> Booking:
+        return Booking(r[0], r[1], r[2], _utc(r[3]), _utc(r[4]), _utc(r[5]))
+
+    def add(self, booking: Booking) -> None:
+        with self._db.connect() as conn:
+            conn.execute(
+                """INSERT INTO booking (event_id, room_id, account, start_ts, end_ts, created_at)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (
+                    booking.event_id,
+                    booking.room_id,
+                    booking.account,
+                    _utc(booking.start),
+                    _utc(booking.end),
+                    _utc(booking.created_at),
+                ),
+            )
+
+    def get(self, event_id: str) -> Booking | None:
+        with self._db.connect() as conn:
+            row = conn.execute(f"{self._SELECT} WHERE event_id = %s", (event_id,)).fetchone()
+        return self._booking(row) if row else None
+
+    def ending_after(self, moment: datetime, account: str | None = None) -> list[Booking]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"{self._SELECT} WHERE end_ts > %s AND (%s::text IS NULL OR account = %s) ORDER BY start_ts, room_id",
+                (_utc(moment), account, account),
+            ).fetchall()
+        return [self._booking(r) for r in rows]
+
+    def remove(self, event_id: str) -> None:
+        with self._db.connect() as conn:
+            conn.execute("DELETE FROM booking WHERE event_id = %s", (event_id,))
+
+    def disown(self, account: str) -> None:
+        with self._db.connect() as conn:
+            conn.execute("UPDATE booking SET account = NULL WHERE account = %s", (account,))
+
+    def purge(self, before: datetime) -> int:
+        with self._db.connect() as conn:
+            return conn.execute("DELETE FROM booking WHERE end_ts < %s", (_utc(before),)).rowcount

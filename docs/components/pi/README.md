@@ -15,7 +15,7 @@ Test on the real devices: [hardware-test.md](hardware-test.md). Team access over
 | Sync | Calendar (Comm. D) and room facilities (Comm. C) from the web services | T1 |
 | Database | Sensor data and room-facility data | T2 |
 | Decision logic | Compliance mapping, user preferences, MCDM aggregation, ranking | T3, T4 |
-| Accounts, login, booking (planned) | One login for everyone, bookings written to the calendar service | bonus, extension |
+| Accounts, login, booking | One login for everyone, bookings written to the calendar service | bonus, extension |
 | REST API (Comm. E) | API 1 (input data) and API 2 (ranking), documented with Swagger | T5 |
 
 ## Interfaces and contracts

@@ -8,6 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.api.errors import ApiError
 from app.services.alert_service import AlertService
 from app.services.auth_service import AuthService, Forbidden, Identity, NotAuthorized
+from app.services.booking_service import BookingService
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
 from app.services.gap_service import GapService
@@ -32,6 +33,7 @@ class Container:
     auth: AuthService
     alerts: AlertService
     preferences: PreferenceService
+    bookings: BookingService
 
 
 def container(request: Request) -> Container:

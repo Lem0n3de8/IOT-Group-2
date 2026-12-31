@@ -17,8 +17,8 @@ infrastructure on the Pi.
 |---|---|---|
 | Admin routes: sensor status, alert history and handling, accounts | Admin JWT | This document |
 | Rankings, rooms, facilities, events, criteria, readings and gaps, active alerts | JWT of any logged-in user (D24) | This document |
-| Bookings (planned, [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94)) | JWT; limits per account (BR6); own bookings only, except for an admin | D25 in [architecture.md](../../architecture.md) |
-| Secrets (admin password hash, token secret) | Environment only, never committed (NFR4) | [Secrets](#secrets) |
+| Bookings | JWT; limits per account (BR6); own bookings only, except for an admin | D25 in [architecture.md](../../architecture.md) |
+| Secrets (admin password hash, token secret, secret shared with the calendar and facilities services) | Environment only, never committed (NFR4) | [Secrets](#secrets) |
 | Comm. B (MQTT broker) | Nothing yet: the broker accepts anyone | Security module, [#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100) |
 | SSH and remote access to the Pi | Keys and Tailscale | [pi/access.md](../pi/access.md) |
 
@@ -60,7 +60,7 @@ page yet (default on; it has no effect while the checks are off).
 - Failed logins are counted per username (5 in a minute, then `429`), and 100 in a minute for all names together, so
   one person cannot lock out the others and guessing many names stays expensive.
 - A deleted account can still read until its token expires (one hour, no revocation, D21), but no longer store
-  anything. Its saved preference sets are deleted with it.
+  anything. Its saved preference sets and its future bookings are deleted with it.
 
 ## Credentials
 
@@ -176,7 +176,7 @@ is trusted on the demo machine. It protects the login only if port 8000 is no lo
 | Plain HTTP on the lab network | Password and token readable on that network | Closed network; 1 h tokens; HTTPS in Caddy planned ([#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100)) |
 | No server-side revocation | A stolen token works until it expires | 1 h lifetime; changing `JWT_SECRET` revokes all |
 | The first admin account is shared | No record of which person used it | Give each administrator an account of their own; keep the shared one for set-up |
-| Bookings link an account to a room and a time | Someone with access to the database could see who sits where | Pseudonyms only; the link is deleted 30 days after the event; the calendar service never gets the username (D25) |
+| Bookings link an account to a room and a time | Someone with access to the database could see who sits where | Pseudonyms only; the link is deleted 30 days after the event or with the account; an administrator sees bookings, never whose they are; the calendar service never gets the username (D25) |
 | Rate limit per account, in memory | Someone on the network can block one account's login for a minute at a time; a restart resets the count | Closed network; one worker; a valid token keeps working meanwhile; the Argon2 hash is slow to brute-force anyway |
 
 ## Third-party developers

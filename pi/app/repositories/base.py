@@ -5,6 +5,7 @@ from typing import Protocol
 
 from app.domain.models import (
     Alert,
+    Booking,
     CalendarEvent,
     Facility,
     PreferenceSet,
@@ -80,6 +81,23 @@ class RoomRepository(Protocol):
 
     def replace_events(self, events: list[CalendarEvent], start: datetime, end: datetime) -> None:
         """Upsert from the calendar sync (F3) for the synced window."""
+
+
+class BookingRepository(Protocol):
+    def add(self, booking: Booking) -> None: ...
+
+    def get(self, event_id: str) -> Booking | None: ...
+
+    def ending_after(self, moment: datetime, account: str | None = None) -> list[Booking]:
+        """Bookings that end after ``moment``, of one account or of all, earliest first."""
+
+    def remove(self, event_id: str) -> None: ...
+
+    def disown(self, account: str) -> None:
+        """Forget who made the bookings of this account."""
+
+    def purge(self, before: datetime) -> int:
+        """Delete the bookings that ended before ``before``. Returns their number."""
 
 
 class PreferenceRepository(Protocol):
