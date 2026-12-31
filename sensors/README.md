@@ -51,16 +51,17 @@ network only; securing the broker is tracked in #20.
 4. Open `sensor_node_mqtt`, set `BROKER_IP` (and `ROOM_ID`, last byte of `MAC` for each extra node), upload.
    Connect the Ethernet shield to the same network as the Pi. The LED on D6 is on while connected.
 
-### Emergency module (#51, prepared, off by default)
+### Emergency module (#51, off by default)
 
 Uncomment `#define USE_EMERGENCY` at the top of either sketch. While the emergency sensor is over `ALERT_ON` for 1 s, the
 buzzer (D5) sounds and every message also carries `"kind":"alert"` and `"alertType":"gas"`. The start and the end are sent
 at once, without waiting for the 5 s cycle. The buzzer also works without a network, but not while the node is starting up.
 
-- **Not final:** pin, thresholds and `ALERT_TYPE` are placeholders until the sensor is chosen. `alertType` is a proposal
-  and not in `message-schema.json` yet, and the Pi still rejects alert messages. Keep it off on the real node until then.
+- **Not final:** pin, thresholds and `ALERT_TYPE` are placeholders until the sensor is chosen. The message format is
+  agreed (`message-schema.json`) and the Pi accepts alerts, so the module can be switched on for a test on the real node.
 - **Test without a sensor:** the kit's potentiometer is on A0, the default `ALERT_PIN`. Turn it up to start the alert and
-  down to end it. A real sensor on A0 would share the pin with the potentiometer, so check that first.
+  down to end it. While it is active, `GET /api/v1/alerts` on the Pi shows it (needs a login). A real sensor on A0 would
+  share the pin with the potentiometer, so check that first.
 - **Size:** `sensor_node_mqtt` grows by about 900 bytes, which leaves about 800 bytes free on the Uno.
 
 ### 3. Check on the Pi
