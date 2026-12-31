@@ -27,6 +27,22 @@ PLAUSIBLE_RANGE: dict[Quantity, tuple[float, float]] = {
 }
 
 
+def _critical_limits(text: str) -> dict[Quantity, float]:
+    """``quantity:value,...``. Fails at start-up: a mistyped limit would silently never raise an alert."""
+    limits = {}
+    for part in filter(None, (p.strip() for p in text.split(","))):
+        name, _, value = part.partition(":")
+        try:
+            quantity, limit = Quantity(name.strip()), float(value)
+        except ValueError as exc:
+            raise ValueError(f"CRITICAL_LIMITS: {part!r} is not quantity:value") from exc
+        low, high = PLAUSIBLE_RANGE[quantity]
+        if not max(low, 0) < limit <= high:  # above the range the reading itself would be rejected
+            raise ValueError(f"CRITICAL_LIMITS: {part!r} is outside the plausible range up to {high:g}")
+        limits[quantity] = limit
+    return limits
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str | None = None  # from DATABASE_URL; never a default credential in code
@@ -54,6 +70,9 @@ class Settings:
     # Decision D24: every route except /health, login and the documentation needs a user or admin token. Off only
     # while a front end without login is still in use (USER_LOGIN_REQUIRED=0); has no effect while auth is off.
     user_login_required: bool = True
+    # CRITICAL_LIMITS, for example "temperature:60,airQuality:900": a reading at or above it raises an alert (#51).
+    # Empty by default: the values belong to the decision model (#4), the Pi does not invent them.
+    critical_limits: dict[Quantity, float] = field(default_factory=dict)
     criteria_file: Path = Path(__file__).resolve().parents[2] / "ml" / "criteria.json"  # delivered by Daniel (F8)
     criteria_reload_interval_s: int = 60
     gap_scan_interval_s: int = 30  # how often silent sensors are looked for
@@ -90,6 +109,7 @@ class Settings:
             admin_password_hash=os.environ.get("ADMIN_PASSWORD_HASH") or None,
             jwt_secret=os.environ.get("JWT_SECRET") or None,
             user_login_required=os.environ.get("USER_LOGIN_REQUIRED", "1") != "0",
+            critical_limits=_critical_limits(os.environ.get("CRITICAL_LIMITS", "")),
             stale_factor=float(os.environ.get("STALE_FACTOR", "2")),
             intervals={q: interval for q in Quantity},  # FR21: one knob here; per-sensor values come later
             criteria_file=Path(os.environ.get("CRITERIA_FILE", str(Settings.criteria_file))),

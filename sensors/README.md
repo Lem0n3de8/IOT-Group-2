@@ -18,6 +18,7 @@ firmware/sensor_node_serial_test/   same sensors and JSON, printed on USB serial
 message-schema.json                 Comm. B contract (JSON Schema), with message-example.json
 tools/mqtt_listen.py                subscribes and prints what the Pi receives; reference mapping for the Pi
 tools/serial_to_mqtt.py             USB fallback: serial JSON lines -> MQTT, same topics
+tools/demo_publisher.py             DEMO DATA: simulated nodes for Room_2 to Room_5
 ```
 
 ## Run
@@ -86,3 +87,25 @@ python sensors/tools/serial_to_mqtt.py --room Room_1        # same topics and me
 ```
 
 Close the Arduino IDE Serial Monitor first: only one program can open the serial port.
+
+### Demo rooms (simulated)
+
+There is one real node, in Room_1. `demo_publisher.py` plays the nodes of the other rooms: same topics, same messages,
+so the ranking and the dashboards show five rooms. On the Pi, start it as in the
+[runbook](../docs/components/pi/runbook.md#demo-rooms-room_2-to-room_5); from a laptop:
+
+```bash
+python sensors/tools/demo_publisher.py --broker iot-pi       # Ctrl+C to stop; --help for all options
+```
+
+| Room | Simulated behaviour |
+|---|---|
+| `Room_2` | Good in the morning, warm and stuffy in the afternoon |
+| `Room_3` | Quiet and stable, but dim |
+| `Room_4` | Noisy around lunch |
+| `Room_5` | Too cold in the morning, pleasant later |
+
+Each value is a building baseline that follows the time of day, plus the room's own behaviour, plus a little noise.
+With `--follow Room_1` the baseline is the real node's latest reading (while it is less than 2 minutes old), so the demo
+rooms react to the real building. The values are invented either way: do not use them as measurements in the report.
+The status topic says `online (demo)`, and the tool cannot publish Room_1.

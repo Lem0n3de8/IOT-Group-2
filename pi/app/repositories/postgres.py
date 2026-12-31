@@ -7,8 +7,8 @@ Rules:
   stored once.
 * All timestamps are ``timestamptz``, read and written in UTC (NFR14).
 * No business rules here. Staleness, ranges and filters belong to services.
-* A connection per operation: simple and enough for this load (a few messages per second). Move to a pool if the
-  ingest rate grows.
+* Every operation is one transaction. Connections are kept and used again: opening one takes longer on the Pi than
+  the query itself, and a ranking needs several queries per room.
 * The facilities sync never deletes a room: deleting would cascade to its sensors and readings. Removing a room is
   a deliberate act, not a side effect of a sync.
 * Retention and aggregation of old readings: decision #65.
@@ -16,21 +16,65 @@ Rules:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
+from threading import Lock
 
 import psycopg
 
-from app.domain.models import CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
+from app.domain.models import Alert, CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
 
 
 class Database:
-    """Holds the connection string. ``connect`` always sets the session time zone to UTC."""
+    """Holds the connection string and the idle connections. The session time zone is always UTC."""
+
+    MAX_IDLE = 10  # more may be open at a busy moment; the extra ones are closed after use
 
     def __init__(self, url: str) -> None:
         self._url = url
+        self._idle: list[psycopg.Connection] = []
+        self._lock = Lock()  # routes run in a thread pool, ingest and jobs in their own threads
 
-    def connect(self) -> psycopg.Connection:
-        return psycopg.connect(self._url, options="-c timezone=UTC")
+    @contextmanager
+    def connect(self) -> Iterator[psycopg.Connection]:
+        """One transaction: committed on leaving the block, rolled back on an error."""
+        conn = self._take()
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            with suppress(psycopg.Error):  # a lost connection cannot roll back; the first error is the one to report
+                conn.rollback()
+            raise
+        finally:
+            self._give_back(conn)
+
+    def _take(self) -> psycopg.Connection:
+        while True:
+            with self._lock:
+                conn = self._idle.pop() if self._idle else None
+            if conn is None:  # fails at once while the database is down, nothing waits for a free connection
+                return psycopg.connect(self._url, options="-c timezone=UTC")
+            try:
+                conn.execute("SELECT 1")  # the database may have restarted since the last use
+                return conn
+            except psycopg.Error:
+                conn.close()
+
+    def _give_back(self, conn: psycopg.Connection) -> None:
+        with self._lock:
+            if not conn.closed and len(self._idle) < self.MAX_IDLE:
+                self._idle.append(conn)
+                return
+        conn.close()
+
+    def close(self) -> None:
+        """Close the idle connections. The object stays usable."""
+        with self._lock:
+            idle, self._idle = self._idle, []
+        for conn in idle:
+            conn.close()
 
     def ping(self) -> bool:
         try:
@@ -230,6 +274,66 @@ class PostgresGapRepository:
                 (room_id, _utc(end), _utc(start)),
             ).fetchall()
         return [SensorGap(room_id, Quantity(q), _utc(a), _utc(b) if b else None) for q, a, b in rows]
+
+
+class PostgresAlertRepository:
+    """At most one active alert per room and cause, guaranteed by a partial unique index (migration 005)."""
+
+    _SELECT = "SELECT id, room_id, source, type, started_at, acknowledged_at, ended_at, closed_by_admin FROM alert"
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    @staticmethod
+    def _alert(r) -> Alert:
+        return Alert(
+            r[0], r[1], r[2], r[3], _utc(r[4]), _utc(r[5]) if r[5] else None, _utc(r[6]) if r[6] else None, r[7]
+        )
+
+    def open(self, room_id: str, source: str, alert_type: str, at: datetime) -> bool:
+        with self._db.connect() as conn:
+            cur = conn.execute(
+                """INSERT INTO alert (room_id, source, type, started_at) VALUES (%s, %s, %s, %s)
+                   ON CONFLICT DO NOTHING""",
+                (room_id, source, alert_type, _utc(at)),
+            )
+            return cur.rowcount > 0
+
+    def end(self, alert_id: int, at: datetime, by_admin: bool = False) -> bool:
+        with self._db.connect() as conn:
+            cur = conn.execute(
+                "UPDATE alert SET ended_at = %s, closed_by_admin = %s WHERE id = %s AND ended_at IS NULL",
+                (_utc(at), by_admin, alert_id),
+            )
+            return cur.rowcount > 0
+
+    def acknowledge(self, alert_id: int, at: datetime) -> None:
+        with self._db.connect() as conn:
+            conn.execute(
+                "UPDATE alert SET acknowledged_at = %s WHERE id = %s AND acknowledged_at IS NULL", (_utc(at), alert_id)
+            )
+
+    def get(self, alert_id: int) -> Alert | None:
+        with self._db.connect() as conn:
+            row = conn.execute(f"{self._SELECT} WHERE id = %s", (alert_id,)).fetchone()
+        return self._alert(row) if row else None
+
+    def active(self, room_id: str | None = None) -> list[Alert]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"{self._SELECT} WHERE ended_at IS NULL AND (%s::text IS NULL OR room_id = %s) ORDER BY started_at, id",
+                (room_id, room_id),
+            ).fetchall()
+        return [self._alert(r) for r in rows]
+
+    def between(self, start: datetime, end: datetime) -> list[Alert]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"{self._SELECT} WHERE started_at < %s AND (ended_at IS NULL OR ended_at > %s)"
+                " ORDER BY started_at DESC, id DESC",
+                (_utc(end), _utc(start)),
+            ).fetchall()
+        return [self._alert(r) for r in rows]
 
 
 class PostgresUserRepository:

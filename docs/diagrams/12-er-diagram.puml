@@ -41,6 +41,13 @@ entity calendar_event {
   * start_ts : timestamptz <<PK>>
   * end_ts : timestamptz <<PK>>
 }
+entity app_user {
+  * username : text <<PK>>
+  --
+  password_hash : text
+  role : text <<user or admin>>
+  created_at : timestamptz
+}
 entity source_sync {
   * source : text <<PK>>
   --

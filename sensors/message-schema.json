@@ -6,6 +6,8 @@
   "type": "object",
   "required": ["roomId", "seq", "temperature", "humidity", "sound", "light", "airQuality"],
   "additionalProperties": false,
+  "if": { "properties": { "kind": { "const": "alert" } }, "required": ["kind"] },
+  "then": { "required": ["alertType"] },
   "properties": {
     "roomId": {
       "type": "string",
@@ -26,7 +28,12 @@
       "type": "string",
       "enum": ["reading", "alert"],
       "default": "reading",
-      "description": "Optional. alert is reserved for the emergency module (#51) and not sent yet."
+      "description": "Optional. alert while the emergency sensor of the node reports danger (#51). The other values stay valid. The next message without it means back to normal."
+    },
+    "alertType": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+      "description": "What the emergency sensor detects, for example gas, smoke or flame. Sent with kind alert only."
     },
     "temperature": {
       "type": ["number", "null"],

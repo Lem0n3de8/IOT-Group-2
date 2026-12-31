@@ -14,10 +14,11 @@ from app.adapters.jwt_auth import JwtArgon2Auth
 from app.adapters.mqtt_ingest import MqttIngest
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities, sensor_messages
 from app.adapters.web_sources import HttpCalendar, HttpFacilities
-from app.api import errors, routes_auth, routes_input, routes_ranking
+from app.api import errors, routes_alerts, routes_auth, routes_input, routes_ranking
 from app.api.deps import Container
 from app.config import Settings
 from app.repositories.memory import (
+    MemoryAlertRepository,
     MemoryGapRepository,
     MemoryReadingRepository,
     MemoryRoomRepository,
@@ -26,12 +27,14 @@ from app.repositories.memory import (
 from app.repositories.migrate import migrate
 from app.repositories.postgres import (
     Database,
+    PostgresAlertRepository,
     PostgresGapRepository,
     PostgresReadingRepository,
     PostgresRoomRepository,
     PostgresUserRepository,
 )
 from app.scheduler import every
+from app.services.alert_service import AlertService
 from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
 from app.services.criteria_service import CriteriaService
@@ -60,20 +63,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.database_url:
         database = Database(settings.database_url)
         migrate(database)  # fails fast if the database is unreachable or a migration was edited
-        readings, rooms, gap_repo, user_repo = (
+        readings, rooms, gap_repo, user_repo, alert_repo = (
             PostgresReadingRepository(database),
             PostgresRoomRepository(database),
             PostgresGapRepository(database),
             PostgresUserRepository(database),
+            PostgresAlertRepository(database),
         )
     else:
         logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
         readings, rooms, gap_repo = MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()
-        user_repo = MemoryUserRepository()
+        user_repo, alert_repo = MemoryUserRepository(), MemoryAlertRepository()
     # One day more than the ranking may ask for, so the far end is already known between two syncs.
     sync = SyncService(rooms, *sources(settings), window_days=settings.calendar_days + 1)
     gaps = GapService(readings, gap_repo, settings)
-    ingest = IngestService(readings, rooms, settings, gaps=gaps)
+    alerts = AlertService(alert_repo, settings)
+    ingest = IngestService(readings, rooms, settings, gaps=gaps, alerts=alerts)
     retention = RetentionService(readings, settings.retention_days)
     criteria = CriteriaService(CriteriaFile(settings.criteria_file))  # fails fast on an invalid delivery
     monitoring = MonitoringService(readings, settings)
@@ -83,10 +88,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         criteria,
         calendar_days=settings.calendar_days,
         calendar_read=lambda: sync.calendar_ok_at is not None,
+        rooms_in_alert=lambda: {a.room_id for a in alerts.active()},
     )
     # Fails fast on a half or invalid configuration (decision D21).
     auth = AuthService(JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None, settings, user_repo)
-    container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth)
+    container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth, alerts)
 
     if settings.simulator:  # demo data without hardware (decision D6)
         sync.sync()
@@ -128,6 +134,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             job.cancel()
         if mqtt:
             mqtt.stop()
+        if database:
+            database.close()
 
     app = FastAPI(
         title="RoomRank API",
@@ -146,7 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             max_age=600,
         )
     errors.install(app)
-    for router in (routes_input.router, routes_ranking.router, routes_auth.router):
+    for router in (routes_input.router, routes_ranking.router, routes_alerts.router, routes_auth.router):
         app.include_router(router)
 
     @app.get("/health", tags=["System"])

@@ -16,7 +16,7 @@ How to run RoomRank on the Raspberry Pi. Getting onto the Pi: [access.md](access
 | `db` | PostgreSQL | not reachable from outside |
 
 The broker accepts anyone ([#20](https://github.com/Lem0n3de8/IOT-Group-2/issues/20)) and everything travels as plain
-HTTP: run this on a closed network only. Admin routes need a login (D21).
+HTTP: run this on a closed network only. Every route except `/health`, Swagger and the login needs a token (D21, D24).
 
 ## Start and update
 
@@ -49,6 +49,21 @@ the admin creates them with `POST /api/v1/users` (Swagger at `/docs`, button Aut
 Until the user page has its login screen ([#99](https://github.com/Lem0n3de8/IOT-Group-2/issues/99)) set
 `USER_LOGIN_REQUIRED=0` in the same file, so the ranking stays readable for UI1; remove the line afterwards. Changing `JWT_SECRET` logs everyone out;
 changing the password means a new hash and a restart.
+
+## Demo rooms (Room_2 to Room_5)
+
+Only Room_1 has a real node. This publishes **simulated** readings for the other four, every 30 s:
+
+```bash
+sudo docker compose up -d --build demo         # start; it also comes back after a reboot
+sudo docker compose logs --tail 5 demo         # one line per round
+sudo docker compose stop demo                  # stop; the four rooms turn stale after 2 minutes
+```
+
+The readings are stored like real ones, so stop it when the demo is over. `DEMO_OPTIONS` in `.env` changes how it runs
+(then `up -d demo` again): `--follow Room_1` starts from the real node's readings, `--start-hour 8 --speed 60` plays a
+day in 24 minutes, so the ranking changes while you watch. What each room does:
+[sensors/README.md](../../../sensors/README.md#demo-rooms-simulated).
 
 ## Look and stop
 

@@ -172,6 +172,21 @@ def test_an_empty_result_names_the_filter_that_removed_most_rooms():
     assert world.rank().empty_reason is None
 
 
+def test_excluded_rooms_name_every_filter_they_failed():
+    world = World()
+    world.room("c", capacity=10)
+    world.room("b", capacity=10, accessible=True, facilities=(Facility("projector", 1),))
+    world.room("a", capacity=40, accessible=True, facilities=(Facility("projector", 1),))
+    world.busy("c", NOW, NOW + 2 * HOUR)
+    result = world.rank(end=NOW + 2 * HOUR, min_seats=30, accessible=True, facilities=(Facility("projector", 1),))
+    assert ids(result) == ["a"] and result.empty_reason is None
+    assert [(x.room.id, x.reasons) for x in result.excluded] == [
+        ("b", ("seats",)),
+        ("c", ("facility", "seats", "accessible", "calendar")),
+    ]
+    assert world.rank().excluded == ()
+
+
 def test_a_busy_room_is_offered_at_its_first_free_slot_or_dropped():
     world = World()
     world.room("a")
@@ -238,7 +253,7 @@ def test_no_room_is_called_free_while_the_calendar_was_never_read():
     world.room("a")
     world.calendar_read = False
     result = world.rank()
-    assert result.rooms == () and result.empty_reason == "calendar_unknown"
+    assert result.rooms == () and result.empty_reason == "calendar_unknown" and result.excluded == ()
 
 
 def test_bookings_kept_from_before_a_restart_still_count():

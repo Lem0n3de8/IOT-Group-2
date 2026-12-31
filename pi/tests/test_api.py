@@ -91,7 +91,7 @@ def test_unknown_route_has_the_same_error_shape():
 
 def test_ranking_answers_with_the_contract_fields():
     body = client.get("/api/v1/ranking").json()
-    assert set(body) == {"generatedAt", "weights", "consistencyRatio", "rooms", "emptyReason"}
+    assert set(body) == {"generatedAt", "weights", "consistencyRatio", "rooms", "emptyReason", "excluded"}
     assert {r["room"]["id"] for r in body["rooms"]} == {"Room_1", "Room_2", "Room_3"}
     assert sum(body["weights"].values()) == pytest.approx(1.0)
     first = body["rooms"][0]

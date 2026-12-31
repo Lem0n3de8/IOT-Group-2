@@ -58,11 +58,13 @@ the Pi ([deployment view](assets/07-deployment-view.png)).
 
 ## 3. Synchronisation
 
-The full algorithm the Pi follows is in [comm-c-d-contract.md](comm-c-d-contract.md) section 4. In short:
+The services support the incremental algorithm in [comm-c-d-contract.md](comm-c-d-contract.md) section 4. The Pi
+currently uses the simpler full read described there. The incremental algorithm in short:
 
 Sequence diagram of UC9 Synchronise calendar and facilities:
-[13-seq-sync-facilities-calendar.puml](diagrams/13-seq-sync-facilities-calendar.puml) (render with
-`scripts/build-diagrams.sh` into `assets/13-seq-sync-facilities-calendar.png`).
+[13-seq-sync-facilities-calendar.puml](diagrams/13-seq-sync-facilities-calendar.puml).
+
+![Incremental sync](assets/13-seq-sync-facilities-calendar.png)
 
 - **Comm. C.** First run `GET /api/v1/rooms`, keep `version` and `ETag`. Then every 15 min
   `GET /api/v1/changes?since=<version>` with `If-None-Match`: `304` nothing changed, `200` apply changed and
@@ -77,6 +79,8 @@ Paging uses a keyset plus a snapshot sequence number, so concurrent writes never
 event.
 
 ## 4. Bandwidth
+
+For the incremental algorithm:
 
 | Link | Polls per day | Idle exchange | Per day |
 |---|---|---|---|
@@ -100,7 +104,7 @@ bookings at local office hours.
 | Item | Decision |
 |---|---|
 | Transport | TLS in deployment, terminated by a reverse proxy in front of uvicorn |
-| Read endpoints | Public, as the brief and D11 require |
+| Read endpoints | Public, as the brief asks ("APIs are public first"). D24 closes the Pi's API for users; these two services only hold room facilities and anonymous bookings |
 | Write endpoints | JWT (HS256) bearer token. Facilities `PUT`/`DELETE` need role `facility_admin`; agenda `POST`/`PATCH`/`DELETE` need `calendar_editor`. Missing or invalid token: `401`; wrong role: `403` |
 | Pi client | May send a token with role `pi_client`, so reads can be made private later without changing the Pi |
 | Secrets | No secret in git (NFR4). The secret comes from `COMM_CD_JWT_SECRET`; without it the services use a random per-process secret, so no external token is accepted |

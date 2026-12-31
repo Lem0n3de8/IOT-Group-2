@@ -58,7 +58,7 @@ def user_routes():
 
 def call(client, method, url, token=None, header=None):
     headers = {"Authorization": header or f"Bearer {token}"} if (token or header) else {}
-    window = WINDOW if "events" in url or url.endswith(("readings", "gaps")) else None
+    window = WINDOW if "events" in url or url.endswith(("readings", "gaps", "history")) else None
     return client.request(method, url, params=window, headers=headers)
 
 
@@ -91,6 +91,7 @@ def test_the_contract_protects_the_history_routes_and_the_account_list():
         "/api/v1/rooms/Room_1/readings",
         "/api/v1/rooms/Room_1/gaps",
         "/api/v1/sensors/status",
+        "/api/v1/alerts/history",
     }
 
 
@@ -151,6 +152,7 @@ def test_the_contract_lists_the_user_routes():
         "/api/v1/rooms/Room_1/events",
         "/api/v1/ranking",
         "/api/v1/criteria",
+        "/api/v1/alerts",
     }
 
 

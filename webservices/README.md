@@ -12,4 +12,4 @@ Design, contracts and decisions: [docs/components/webservices/](../docs/componen
 
 ## Stack and run instructions
 
-TBD. Decided in a `Decision:` issue, then written here.
+Python with FastAPI and SQLite. How to run and test: [RUNNING.md](RUNNING.md).

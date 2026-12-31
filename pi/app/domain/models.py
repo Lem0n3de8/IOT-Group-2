@@ -87,6 +87,20 @@ class SensorSeen:
 
 
 @dataclass(frozen=True)
+class Alert:
+    """A danger in a room (issue #51). Active until ``ended_at`` is set; acknowledging does not end it."""
+
+    id: int
+    room_id: str
+    source: str  # "node": the emergency sensor of the node; "reading": a normal value over its critical limit
+    type: str
+    started_at: datetime
+    acknowledged_at: datetime | None = None
+    ended_at: datetime | None = None
+    closed_by_admin: bool = False
+
+
+@dataclass(frozen=True)
 class User:
     """A person who may log in (decision D24). ``password_hash`` is an Argon2id hash, never the password."""
 
