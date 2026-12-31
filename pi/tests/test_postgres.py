@@ -33,6 +33,7 @@ def test_migrations_apply_once_and_are_idempotent(db):
         "003_hourly_readings.sql",
         "004_app_user.sql",
         "005_alert.sql",
+        "006_preference_set.sql",
     ]
     assert migrate(db) == []
 

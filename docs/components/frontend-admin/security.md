@@ -59,7 +59,8 @@ page yet (default on; it has no effect while the checks are off).
   `POST /api/v1/auth/password` (current and new password; wrong ones count as failed logins). Usernames are pseudonyms: do not use a full name.
 - Failed logins are counted per username (5 in a minute, then `429`), and 100 in a minute for all names together, so
   one person cannot lock out the others and guessing many names stays expensive.
-- A deleted account keeps working until its token expires (one hour, no revocation, D21).
+- A deleted account can still read until its token expires (one hour, no revocation, D21), but no longer store
+  anything. Its saved preference sets are deleted with it.
 
 ## Credentials
 

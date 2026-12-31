@@ -356,7 +356,7 @@ The stack runs on the Raspberry Pi. The real sensor node was tested there on 202
 | FR22 accounts | Partial | API done, also to change one's own password; missing: UI2 screen ([#97](https://github.com/Lem0n3de8/IOT-Group-2/issues/97)) |
 | FR23, FR24 booking, NFR17 | Not started | [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94); the calendar service already accepts bookings and refuses overlaps |
 | FR25 rooms left out | Partial | API done (`excluded` in the ranking); missing: UI1 screen ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37)) |
-| FR26 saved sets | Not started | [#105](https://github.com/Lem0n3de8/IOT-Group-2/issues/105) |
+| FR26 saved sets | Partial | API done (`/api/v1/preferences`); missing: UI1 screen ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37)) |
 | FR27 alerts | Partial | Pi done and tested with simulated messages; missing: the emergency sensor, the critical limits ([#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4)) and both UIs ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)) |
 | FR28 room editing | Not started | [#91](https://github.com/Lem0n3de8/IOT-Group-2/issues/91) |
 | FR29 booking calendar | Not started | [#89](https://github.com/Lem0n3de8/IOT-Group-2/issues/89) |

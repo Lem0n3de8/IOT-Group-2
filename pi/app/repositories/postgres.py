@@ -16,11 +16,25 @@ Rules:
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import psycopg
+from psycopg.types.json import Jsonb
 
-from app.domain.models import Alert, CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
+from app.domain.models import (
+    Alert,
+    CalendarEvent,
+    Facility,
+    PreferenceSet,
+    Profile,
+    Quantity,
+    Reading,
+    Room,
+    SensorGap,
+    SensorSeen,
+    User,
+)
 
 
 class Database:
@@ -339,3 +353,81 @@ class PostgresUserRepository:
     def remove(self, username: str) -> bool:
         with self._db.connect() as conn:
             return conn.execute("DELETE FROM app_user WHERE lower(username) = lower(%s)", (username,)).rowcount > 0
+
+
+class PostgresPreferenceRepository:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    @staticmethod
+    def _content(s: PreferenceSet) -> Jsonb:
+        return Jsonb(
+            {
+                "facilities": [[f.type, f.quantity] for f in s.facilities],
+                "minSeats": s.min_seats,
+                "accessible": s.accessible,
+                "slotMinutes": s.slot_minutes,
+                "comparisons": [list(c) for c in s.comparisons],
+                "profiles": {q.value: [p.a, p.b, p.c, p.d] for q, p in s.profiles},
+            }
+        )
+
+    @staticmethod
+    def _set(row) -> PreferenceSet:
+        c = row[3]
+        return PreferenceSet(
+            id=row[0],
+            name=row[1],
+            is_default=row[2],
+            facilities=tuple(Facility(kind, quantity) for kind, quantity in c["facilities"]),
+            min_seats=c["minSeats"],
+            accessible=c["accessible"],
+            slot_minutes=c["slotMinutes"],
+            comparisons=tuple((a, b, value) for a, b, value in c["comparisons"]),
+            profiles=tuple((Quantity(q), Profile(*sides)) for q, sides in c["profiles"].items()),
+        )
+
+    def sets(self, owner: str) -> list[PreferenceSet]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT id, name, is_default, content FROM preference_set WHERE owner = %s ORDER BY lower(name)",
+                (owner,),
+            ).fetchall()
+        return [self._set(r) for r in rows]
+
+    @staticmethod
+    def _clear_default(conn: psycopg.Connection, owner: str, item: PreferenceSet) -> None:
+        if item.is_default:
+            conn.execute("UPDATE preference_set SET is_default = false WHERE owner = %s AND is_default", (owner,))
+
+    def add(self, owner: str, new: PreferenceSet) -> PreferenceSet:
+        with self._db.connect() as conn:
+            self._clear_default(conn, owner, new)
+            row = conn.execute(
+                "INSERT INTO preference_set (owner, name, is_default, content) VALUES (%s, %s, %s, %s) RETURNING id",
+                (owner, new.name, new.is_default, self._content(new)),
+            ).fetchone()
+        return replace(new, id=row[0])
+
+    def replace(self, owner: str, changed: PreferenceSet) -> bool:
+        with self._db.connect() as conn:
+            known = conn.execute(
+                "SELECT 1 FROM preference_set WHERE owner = %s AND id = %s FOR UPDATE", (owner, changed.id)
+            ).fetchone()
+            if known is None:
+                return False
+            self._clear_default(conn, owner, changed)
+            conn.execute(
+                "UPDATE preference_set SET name = %s, is_default = %s, content = %s WHERE id = %s",
+                (changed.name, changed.is_default, self._content(changed), changed.id),
+            )
+            return True
+
+    def remove(self, owner: str, set_id: int) -> bool:
+        with self._db.connect() as conn:
+            cur = conn.execute("DELETE FROM preference_set WHERE owner = %s AND id = %s", (owner, set_id))
+            return cur.rowcount > 0
+
+    def remove_all(self, owner: str) -> None:
+        with self._db.connect() as conn:
+            conn.execute("DELETE FROM preference_set WHERE owner = %s", (owner,))

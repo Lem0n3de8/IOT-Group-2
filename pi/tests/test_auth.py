@@ -31,6 +31,7 @@ AUTH = {"admin_username": "admin", "admin_password_hash": HASH, "jwt_secret": SE
 CONTRACT = yaml.safe_load((Path(__file__).parents[1] / "openapi.yaml").read_text())
 NOW = datetime.now(UTC)
 HISTORY = ("/api/v1/rooms/Room_1/readings", "/api/v1/rooms/Room_1/gaps")  # always needs a login
+PERSONAL = ("/api/v1/preferences",)  # so do routes about the caller
 WINDOW = {"from": (NOW - timedelta(hours=1)).isoformat(), "to": NOW.isoformat()}
 
 
@@ -163,6 +164,7 @@ def test_the_contract_lists_the_user_routes():
         "/api/v1/ranking",
         "/api/v1/criteria",
         "/api/v1/alerts",
+        *PERSONAL,
     }
 
 
@@ -183,7 +185,7 @@ def test_only_health_and_the_documentation_need_no_token(client):
 def test_user_routes_are_open_while_the_user_login_is_not_required():
     relaxed = TestClient(create_app(Settings(simulator=True, auth_enabled=True, user_login_required=False, **AUTH)))
     for method, url in user_routes():
-        assert call(relaxed, method, url).status_code == (401 if url in HISTORY else 200), url
+        assert call(relaxed, method, url).status_code == (401 if url in HISTORY + PERSONAL else 200), url
     for method, url in protected_routes():
         assert call(relaxed, method, url).status_code == 401, url  # admin routes stay closed
 

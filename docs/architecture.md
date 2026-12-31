@@ -80,7 +80,8 @@ sensor data (data path), UC3 Monitor sensors (admin path) and UC10 Book a room (
 - A **Room** has facilities, sensors (one per measured quantity) and calendar events.
 - A **Reading** belongs to a sensor; a **SensorGap** records the period without readings.
 - A **Criterion** (temperature, humidity, sound, light, air quality; CO2 only if a CO2 sensor is added) has a **DesiredProfile**: the default from a standard, or a
-  user override. The user's **Preference** is a Saaty pairwise matrix; the weights are derived from it.
+  user override. The user's **Preference** is a Saaty pairwise matrix; the weights are derived from it. A user can save
+  needs, comparisons and profiles as a named **PreferenceSet**, private to the account.
 - A **User** logs in with a role and owns **Bookings**. A booking points to a calendar event; the event itself carries no name.
 - An **Alert** belongs to a room and keeps it out of the ranking while it is active. It ends when the same source
   reports normal values again. Silence does not end it: a node that goes offline may have failed because of the danger,

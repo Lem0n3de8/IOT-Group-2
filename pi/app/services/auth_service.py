@@ -72,6 +72,14 @@ class AccountNotFound(Exception):
     pass
 
 
+class Identity(NamedTuple):
+    account: str  # lower-case username: the owner of what this person stores
+    is_admin: bool
+
+
+DEMO = Identity("demo", True)  # the only person while the checks are off (simulator)
+
+
 class Login(NamedTuple):
     token: str
     expires_at: datetime
@@ -84,12 +92,14 @@ class AuthService:
         port: AuthPort | None,
         settings: Settings,
         users: UserRepository | None = None,
+        on_delete: Callable[[str], None] = lambda account: None,  # remove what belongs to a deleted account
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.enabled = settings.auth_enabled
         self._user_login_required = settings.user_login_required
         self._port = port
         self._users = users
+        self._on_delete = on_delete
         self._username = settings.admin_username
         self._hash = settings.admin_password_hash
         self._ttl = timedelta(seconds=settings.token_ttl_s)
@@ -199,6 +209,17 @@ class AuthService:
         if self.enabled and not set(self._claims(token).roles) & set(ROLES):
             raise Forbidden
 
+    def identify(self, token: str | None) -> Identity:
+        """Who is asking, for routes that store something for a person. A deleted account is refused at once."""
+        if not self.enabled:
+            return DEMO
+        claims = self._claims(token)
+        if not set(claims.roles) & set(ROLES):
+            raise Forbidden
+        if not self._is_env_admin(claims.subject) and (self._users is None or self._users.get(claims.subject) is None):
+            raise NotAuthorized
+        return Identity(claims.subject.lower(), ADMIN_ROLE in claims.roles)
+
     # Account management, called by the admin routes only.
 
     def create_user(self, username: str, password: str, role: str = USER_ROLE) -> User:
@@ -246,4 +267,5 @@ class AuthService:
     def delete_user(self, username: str) -> None:
         if self._users is None or not self._users.remove(username):
             raise AccountNotFound
+        self._on_delete(username.lower())  # after the account: from now on ``identify`` refuses its tokens
         _log.info("account deleted")

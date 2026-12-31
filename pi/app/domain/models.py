@@ -101,6 +101,21 @@ class Alert:
 
 
 @dataclass(frozen=True)
+class PreferenceSet:
+    """Needs, comparisons and profiles a user saved under a name (US24). The fields mean the same as in a ranking."""
+
+    name: str
+    is_default: bool = False
+    facilities: tuple[Facility, ...] = ()
+    min_seats: int | None = None
+    accessible: bool = False
+    slot_minutes: int = 60
+    comparisons: tuple[tuple[str, str, float], ...] = ()
+    profiles: tuple[tuple[Quantity, Profile], ...] = ()
+    id: int = 0  # given by the repository
+
+
+@dataclass(frozen=True)
 class User:
     """A person who may log in (decision D24). ``password_hash`` is an Argon2id hash, never the password."""
 
