@@ -19,12 +19,21 @@
 const unsigned long SEND_INTERVAL = 5000;    // ms between messages
 const unsigned long AIR_WARMUP    = 120000;  // air quality heater needs about 2 min
 const int SOUND_LOUD = 500;                  // peak-to-peak value that counts as 100 %
+// ----- Emergency module (#51): off until the sensor is chosen. Uncomment to enable: -----
+// #define USE_EMERGENCY
+#define ALERT_TYPE "gas"                       // gas, smoke or flame: whatever the sensor detects
+const int ALERT_PIN  = A0;                     // the kit's potentiometer is on A0 too: use it to test without a sensor
+const int ALERT_ON   = 600;                    // PLACEHOLDER 0 to 1023: at or above this the alert starts
+const int ALERT_OFF  = 500;                    // PLACEHOLDER: below this it ends (the space between avoids flicker)
+const bool ALERT_INVERTED = false;             // true for sensors that go LOW when they detect something
+const unsigned long ALERT_WARMUP = 0;          // ms after power-on to ignore (heated gas sensors need minutes)
 // ==============================================
 
 // ----- Pin map (Arduino Sensor Kit Base) -----
 const int AIR_PIN   = A1;   // Grove Air Quality Sensor v1.3 (analog)
 const int SOUND_PIN = A2;   // sound sensor (analog)
 const int LIGHT_PIN = A3;   // light sensor (analog)
+const int BUZZER_PIN = 5;   // kit buzzer, used by the emergency module only
 // D3 = DHT11 temperature/humidity (library), I2C = BMP280 air pressure
 
 #ifdef USE_DHT20
@@ -71,9 +80,41 @@ void calibrateSound() {
   if (soundFloor >= SOUND_LOUD) soundFloor = SOUND_LOUD - 50;
 }
 
+#ifdef USE_EMERGENCY
+bool alertActive = false;
+byte alertCount = 0;
+unsigned long lastAlertCheck = 0;
+
+// 976 Hz tone from the PWM hardware of D5. Unlike tone() it needs almost no flash, and it keeps sounding while the
+// sketch waits for the network.
+void buzzer(bool on) { analogWrite(BUZZER_PIN, on ? 128 : 0); }
+
+// Call often. Samples every 100 ms; the state changes after 10 samples in a row (1 s), so a spike does nothing.
+// Returns true when the alert has just started or ended. A digital sensor works too: it reads about 0 or 1023.
+bool updateAlert() {
+  if (millis() < ALERT_WARMUP || millis() - lastAlertCheck < 100) return false;
+  lastAlertCheck = millis();
+  int v = analogRead(ALERT_PIN);
+  if (ALERT_INVERTED) v = 1023 - v;
+  bool wantsChange = alertActive ? v < ALERT_OFF : v >= ALERT_ON;
+  if (!wantsChange) { alertCount = 0; return false; }
+  if (++alertCount < 10) return false;
+  alertCount = 0;
+  alertActive = !alertActive;
+  buzzer(alertActive);
+  return true;
+}
+#endif
+
 Reading readSensors() {
   Reading r;
+#ifdef USE_EMERGENCY
+  buzzer(false);                                // or the microphone would measure our own buzzer
+#endif
   r.soundRaw        = readSoundLevel();
+#ifdef USE_EMERGENCY
+  buzzer(alertActive);
+#endif
   r.soundPct        = constrain((long)(r.soundRaw - soundFloor) * 100 / (SOUND_LOUD - soundFloor), 0, 100);
   r.light           = analogRead(LIGHT_PIN);
   r.airQuality      = analogRead(AIR_PIN);
@@ -117,6 +158,9 @@ void buildJson(char* out, size_t size, const Reading& r) {
   o.putP(PSTR(",\"airQuality\":"));      o.putI(r.airQuality);
   o.putP(PSTR(",\"airQualityReady\":")); o.putP(r.airQualityReady ? PSTR("true") : PSTR("false"));
   o.putP(PSTR(",\"pressure\":"));        o.putTenths(r.pressure);
+#ifdef USE_EMERGENCY
+  if (alertActive) o.putP(PSTR(",\"kind\":\"alert\",\"alertType\":\"" ALERT_TYPE "\""));
+#endif
   o.putP(PSTR("}"));
 }
 // ---------------------------------------------------------------------------------
@@ -136,12 +180,20 @@ void setup() {
 }
 
 void loop() {
-  if (millis() - lastSend < SEND_INTERVAL) return;
+  bool alertChanged = false;
+#ifdef USE_EMERGENCY
+  alertChanged = updateAlert();      // an alert that starts or ends is sent at once, not at the next cycle
+#endif
+  if (!alertChanged && millis() - lastSend < SEND_INTERVAL) return;
   lastSend = millis();
   seq++;
 
   Reading r = readSensors();
+#ifdef USE_EMERGENCY
+  char payload[260];
+#else
   char payload[220];
+#endif
   buildJson(payload, sizeof(payload), r);
   Serial.println(payload);
 }
