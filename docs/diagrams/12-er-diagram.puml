@@ -55,9 +55,42 @@ entity source_sync {
   last_error : text
 }
 
+entity alert {
+  * id : bigserial <<PK>>
+  --
+  room_id : text <<FK>>
+  source : text <<node or reading>>
+  type : text
+  started_at : timestamptz
+  acknowledged_at : timestamptz
+  ended_at : timestamptz <<null while active>>
+  closed_by_admin : boolean
+}
+entity booking {
+  * event_id : text <<PK, id in the calendar service>>
+  --
+  room_id : text <<FK>>
+  account : text <<username, null once deleted>>
+  start_ts : timestamptz
+  end_ts : timestamptz
+  created_at : timestamptz
+}
+entity preference_set {
+  * id : bigserial <<PK>>
+  --
+  owner : text <<username>>
+  name : text
+  is_default : boolean
+  content : jsonb
+}
+
 room ||--o{ facility
+room ||--o{ alert
 room ||--o{ sensor
 room ||--o{ calendar_event
 sensor ||--o{ reading
 sensor ||--o{ sensor_gap
+app_user |o..o{ preference_set
+app_user |o..o{ booking
+room ||--o{ booking
 @enduml

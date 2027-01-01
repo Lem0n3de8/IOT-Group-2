@@ -4,7 +4,19 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from threading import Lock
 
-from app.domain.models import Alert, CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
+from app.domain.models import (
+    Alert,
+    Booking,
+    CalendarEvent,
+    Facility,
+    PreferenceSet,
+    Quantity,
+    Reading,
+    Room,
+    SensorGap,
+    SensorSeen,
+    User,
+)
 
 
 class MemoryReadingRepository:
@@ -186,6 +198,89 @@ class MemoryUserRepository:
     def users(self) -> list[User]:
         return sorted(self._users.values(), key=lambda u: u.username.lower())
 
+    def set_password(self, username: str, password_hash: str) -> bool:
+        with self._lock:
+            user = self._users.get(username.lower())
+            if user is None:
+                return False
+            self._users[username.lower()] = replace(user, password_hash=password_hash)
+            return True
+
     def remove(self, username: str) -> bool:
         with self._lock:
             return self._users.pop(username.lower(), None) is not None
+
+
+class MemoryPreferenceRepository:
+    def __init__(self) -> None:
+        self._sets: dict[int, tuple[str, PreferenceSet]] = {}  # id -> owner, set
+        self._last_id = 0
+        self._lock = Lock()
+
+    def sets(self, owner: str) -> list[PreferenceSet]:
+        return sorted((s for o, s in self._sets.copy().values() if o == owner), key=lambda s: s.name.lower())
+
+    def _store(self, owner: str, item: PreferenceSet) -> None:
+        if item.is_default:
+            for other in self.sets(owner):
+                self._sets[other.id] = (owner, replace(other, is_default=False))
+        self._sets[item.id] = (owner, item)
+
+    def add(self, owner: str, new: PreferenceSet) -> PreferenceSet:
+        with self._lock:
+            self._last_id += 1
+            stored = replace(new, id=self._last_id)
+            self._store(owner, stored)
+            return stored
+
+    def replace(self, owner: str, changed: PreferenceSet) -> bool:
+        with self._lock:
+            if self._sets.get(changed.id, ("", None))[0] != owner:
+                return False
+            self._store(owner, changed)
+            return True
+
+    def remove(self, owner: str, set_id: int) -> bool:
+        with self._lock:
+            if self._sets.get(set_id, ("", None))[0] != owner:
+                return False
+            del self._sets[set_id]
+            return True
+
+    def remove_all(self, owner: str) -> None:
+        with self._lock:
+            self._sets = {i: (o, s) for i, (o, s) in self._sets.items() if o != owner}
+
+
+class MemoryBookingRepository:
+    def __init__(self) -> None:
+        self._bookings: dict[str, Booking] = {}
+        self._lock = Lock()
+
+    def add(self, booking: Booking) -> None:
+        with self._lock:
+            self._bookings[booking.event_id] = booking
+
+    def get(self, event_id: str) -> Booking | None:
+        return self._bookings.get(event_id)
+
+    def ending_after(self, moment: datetime, account: str | None = None) -> list[Booking]:
+        found = [b for b in self._bookings.copy().values() if b.end > moment and account in (None, b.account)]
+        return sorted(found, key=lambda b: (b.start, b.room_id))
+
+    def remove(self, event_id: str) -> None:
+        with self._lock:
+            self._bookings.pop(event_id, None)
+
+    def disown(self, account: str) -> None:
+        with self._lock:
+            for b in list(self._bookings.values()):
+                if b.account == account:
+                    self._bookings[b.event_id] = replace(b, account=None)
+
+    def purge(self, before: datetime) -> int:
+        with self._lock:
+            old = [b.event_id for b in self._bookings.values() if b.end < before]
+            for event_id in old:
+                del self._bookings[event_id]
+        return len(old)

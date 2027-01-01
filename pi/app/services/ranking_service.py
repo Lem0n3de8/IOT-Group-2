@@ -110,6 +110,10 @@ class RankingService:
         self._rooms_in_alert = rooms_in_alert
         self._clock, self._calendar_days = clock, calendar_days
 
+    def check(self, request: RankingRequest) -> None:
+        """Raise ``RankingError`` if ``rank`` would refuse the comparisons or profiles. For requests saved for later."""
+        self._weights(self._with_overrides(self._criteria.criteria(), request.profiles), request.comparisons)
+
     def rank(self, request: RankingRequest) -> Ranking:
         now = self._clock()
         start, end = self._window(request, now)

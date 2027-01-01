@@ -51,6 +51,16 @@ class CalendarSource(Protocol):
     def fetch(self, start: datetime, end: datetime) -> list[CalendarEvent]: ...
 
 
+class BookingCalendar(Protocol):
+    """Flow F10: the Pi writes bookings to Comm. D. Room and time only, never the account (NFR5)."""
+
+    def book(self, room_id: str, start: datetime, end: datetime) -> str:
+        """Create the event and return its id. Raises ``SlotTaken`` or ``CalendarUnavailable``."""
+
+    def cancel(self, room_id: str, event_id: str) -> None:
+        """Remove the event; fine if it is already gone. Raises ``CalendarUnavailable``."""
+
+
 class CriteriaSource(Protocol):
     """Flow F8: criteria and default profiles delivered by the decision-model work, versioned in the repository."""
 

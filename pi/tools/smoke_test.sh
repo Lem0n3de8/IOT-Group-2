@@ -51,7 +51,21 @@ wait_for "room in alert is not ranked" "$API/api/v1/ranking" '"reasons":\["alert
 docker compose exec -T mqtt mosquitto_pub -t confortroom/Room_1/sensors -s < ../sensors/message-example.json
 wait_for "alert ended by a normal message" "$API/api/v1/alerts" '^\[\]$'
 
-# Admin routes (decision D21) stay closed to users (decision D24): a user account reads rooms but not the history.
+# Booking (#94) through the real calendar service, tomorrow at 02:00 UTC, when nothing else is booked.
+if [ -n "$TOKEN" ]; then
+    day=$(date -u -d tomorrow +%F)
+    book() {
+        curl -s --max-time 10 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"start\":\"${day}T02:00:00Z\",\"end\":\"${day}T03:00:00Z\"}" "$API/api/v1/rooms/Room_1/bookings"
+    }
+    booked=$(book | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+    if [ -n "$booked" ]; then echo "ok: room booked"; else echo "FAILED: booking: $(book)"; exit 1; fi
+    if book | grep -q '"slot_taken"'; then echo "ok: second booking of the slot refused"; else echo "FAILED: double booking"; exit 1; fi
+    if get "$API/api/v1/rooms/Room_1/events?from=${day}T02:00:00Z&to=${day}T03:00:00Z" | grep -q '"start"'; then echo "ok: the Pi knows the booking"; else echo "FAILED: booking not synced"; exit 1; fi
+    get -X DELETE "$API/api/v1/bookings/$booked" && echo "ok: booking cancelled"
+fi
+
+# Admin routes (decision D21) stay closed to users (decision D24): a user account reads rooms but not the sensor status.
 if [ -n "$TOKEN" ]; then
     if [ "$(code "$API/api/v1/sensors/status")" = 401 ]; then echo "ok: admin route needs a token"; else echo "FAILED: admin route is open"; exit 1; fi
     if get "$API/api/v1/sensors/status" | grep -q '"stale"'; then echo "ok: admin token opens the admin route"; else echo "FAILED: admin route"; exit 1; fi
@@ -63,7 +77,7 @@ if [ -n "$TOKEN" ]; then
     if [ "$created" = 201 ]; then
         user_token=$(login "$user" "$password")
         [ "$(code "$API/api/v1/rooms" "$user_token")" = 200 ] && echo "ok: user reads rooms" || { echo "FAILED: user cannot read rooms"; exit 1; }
-        [ "$(code "$API/api/v1/sensors/status" "$user_token")" = 401 ] && echo "ok: user is kept out of the admin routes" || { echo "FAILED: user reaches an admin route"; exit 1; }
+        [ "$(code "$API/api/v1/sensors/status" "$user_token")" = 403 ] && echo "ok: user is kept out of the admin routes" || { echo "FAILED: user reaches an admin route"; exit 1; }
         curl -s --max-time 5 -o /dev/null -X DELETE -H "Authorization: Bearer $TOKEN" "$API/api/v1/users/$user"
     fi
 fi

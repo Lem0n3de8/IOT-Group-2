@@ -3,10 +3,22 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.domain.criteria import Criterion
-from app.domain.models import UNITS, Alert, CalendarEvent, Facility, Quantity, Reading, Room, User
+from app.domain.models import (
+    UNITS,
+    Alert,
+    Booking,
+    CalendarEvent,
+    Facility,
+    PreferenceSet,
+    Profile,
+    Quantity,
+    Reading,
+    Room,
+    User,
+)
 from app.services.ranking_service import Ranking, RoomScore
 
 
@@ -205,9 +217,96 @@ class AlertOut(BaseModel):
         )
 
 
+class BookingIn(BaseModel):
+    start: UtcDatetime
+    end: UtcDatetime
+
+
+class BookingOut(BaseModel):
+    """Without the account: an administrator sees that a room is booked, not by whom (NFR5)."""
+
+    id: str
+    roomId: str
+    start: datetime
+    end: datetime
+    mine: bool
+
+    @staticmethod
+    def of(b: Booking, account: str) -> BookingOut:
+        return BookingOut(id=b.event_id, roomId=b.room_id, start=b.start, end=b.end, mine=b.account == account)
+
+
+Finite = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class FacilityNeed(BaseModel):
+    type: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    minQuantity: int = Field(1, ge=1, le=10_000)
+
+
+class ComparisonIO(BaseModel):
+    criterionA: Quantity
+    criterionB: Quantity
+    value: Finite
+
+
+class ProfileOverride(BaseModel):
+    criterion: Quantity
+    a: Finite | None = None
+    b: Finite | None = None
+    c: Finite | None = None
+    d: Finite | None = None
+
+
+class PreferenceSetIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    isDefault: bool = False
+    facilities: list[FacilityNeed] = Field([], max_length=20)
+    minSeats: int | None = Field(None, ge=1, le=10_000)
+    accessible: bool = False
+    slotMinutes: int = Field(60, ge=15, le=480)
+    comparisons: list[ComparisonIO] = Field([], max_length=50)
+    profiles: list[ProfileOverride] = Field([], max_length=10)
+
+    def to_domain(self) -> PreferenceSet:
+        return PreferenceSet(
+            name=self.name,
+            is_default=self.isDefault,
+            facilities=tuple(Facility(f.type, f.minQuantity) for f in self.facilities),
+            min_seats=self.minSeats,
+            accessible=self.accessible,
+            slot_minutes=self.slotMinutes,
+            comparisons=tuple((x.criterionA.value, x.criterionB.value, x.value) for x in self.comparisons),
+            profiles=tuple((p.criterion, Profile(p.a, p.b, p.c, p.d)) for p in self.profiles),
+        )
+
+
+class PreferenceSetOut(PreferenceSetIn):
+    id: int
+
+    @staticmethod
+    def of(s: PreferenceSet) -> PreferenceSetOut:
+        return PreferenceSetOut(
+            id=s.id,
+            name=s.name,
+            isDefault=s.is_default,
+            facilities=[FacilityNeed(type=f.type, minQuantity=f.quantity) for f in s.facilities],
+            minSeats=s.min_seats,
+            accessible=s.accessible,
+            slotMinutes=s.slot_minutes,
+            comparisons=[ComparisonIO(criterionA=a, criterionB=b, value=v) for a, b, v in s.comparisons],
+            profiles=[ProfileOverride(criterion=q, a=p.a, b=p.b, c=p.c, d=p.d) for q, p in s.profiles],
+        )
+
+
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=1024)  # bounded: every login costs one Argon2 check
+
+
+class PasswordIn(BaseModel):
+    currentPassword: str = Field(min_length=1, max_length=1024)
+    newPassword: str = Field(min_length=1, max_length=1024)
 
 
 class UserIn(BaseModel):
@@ -229,3 +328,4 @@ class UserOut(BaseModel):
 class LoginOut(BaseModel):
     token: str
     expiresAt: datetime
+    role: Literal["user", "admin"]

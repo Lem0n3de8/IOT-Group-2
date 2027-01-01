@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import math
+import uuid
 from datetime import UTC, datetime, timedelta
 
-from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Room
+from app.domain.models import UNITS, CalendarEvent, Facility, Quantity, Room, SlotTaken
 from app.ports.sources import IncomingMessage
 
 # Same ids, seats and facility names as the first three rooms of the facilities service (Comm. C).
@@ -27,7 +28,20 @@ class SimulatedFacilities:
 
 
 class SimulatedCalendar:
-    """Stands in for the calendar web service (Comm. D): a lecture every weekday morning in Room_3."""
+    """Stands in for the calendar web service (Comm. D): a lecture every weekday morning in Room_3, and bookings."""
+
+    def __init__(self) -> None:
+        self._booked: dict[str, CalendarEvent] = {}
+
+    def book(self, room_id: str, start: datetime, end: datetime) -> str:
+        if any(e.room_id == room_id and e.start < end and e.end > start for e in self.fetch(start, end)):
+            raise SlotTaken
+        event_id = uuid.uuid4().hex
+        self._booked[event_id] = CalendarEvent(room_id, start, end)
+        return event_id
+
+    def cancel(self, room_id: str, event_id: str) -> None:
+        self._booked.pop(event_id, None)
 
     def fetch(self, start: datetime, end: datetime) -> list[CalendarEvent]:
         events, day = [], start.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -35,7 +49,7 @@ class SimulatedCalendar:
             if day.weekday() < 5:
                 events.append(CalendarEvent("Room_3", day.replace(hour=9), day.replace(hour=11)))
             day += timedelta(days=1)
-        return events
+        return events + [e for e in self._booked.copy().values() if e.start < end and e.end > start]
 
 
 def sensor_messages(now: datetime | None = None, room_ids: list[str] | None = None) -> list[IncomingMessage]:

@@ -3,7 +3,19 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
-from app.domain.models import Alert, CalendarEvent, Facility, Quantity, Reading, Room, SensorGap, SensorSeen, User
+from app.domain.models import (
+    Alert,
+    Booking,
+    CalendarEvent,
+    Facility,
+    PreferenceSet,
+    Quantity,
+    Reading,
+    Room,
+    SensorGap,
+    SensorSeen,
+    User,
+)
 
 
 class ReadingRepository(Protocol):
@@ -71,6 +83,41 @@ class RoomRepository(Protocol):
         """Upsert from the calendar sync (F3) for the synced window."""
 
 
+class BookingRepository(Protocol):
+    def add(self, booking: Booking) -> None: ...
+
+    def get(self, event_id: str) -> Booking | None: ...
+
+    def ending_after(self, moment: datetime, account: str | None = None) -> list[Booking]:
+        """Bookings that end after ``moment``, of one account or of all, earliest first."""
+
+    def remove(self, event_id: str) -> None: ...
+
+    def disown(self, account: str) -> None:
+        """Forget who made the bookings of this account."""
+
+    def purge(self, before: datetime) -> int:
+        """Delete the bookings that ended before ``before``. Returns their number."""
+
+
+class PreferenceRepository(Protocol):
+    """Every call names the owner, so one account can never reach the sets of another."""
+
+    def sets(self, owner: str) -> list[PreferenceSet]:
+        """Ordered by name."""
+
+    def add(self, owner: str, new: PreferenceSet) -> PreferenceSet:
+        """Store a set and return it with its id. If it is the default, no other set of the owner stays the default."""
+
+    def replace(self, owner: str, changed: PreferenceSet) -> bool:
+        """Overwrite the set with this id, with the same rule for the default. True if the owner has it."""
+
+    def remove(self, owner: str, set_id: int) -> bool:
+        """True if the owner had it."""
+
+    def remove_all(self, owner: str) -> None: ...
+
+
 class UserRepository(Protocol):
     def get(self, username: str) -> User | None: ...
 
@@ -79,6 +126,9 @@ class UserRepository(Protocol):
 
     def users(self) -> list[User]:
         """All users, ordered by username."""
+
+    def set_password(self, username: str, password_hash: str) -> bool:
+        """True if the user existed."""
 
     def remove(self, username: str) -> bool:
         """True if the user existed."""
