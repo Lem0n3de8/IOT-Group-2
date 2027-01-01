@@ -346,17 +346,17 @@ The stack runs on the Raspberry Pi. The real sensor node was tested there on 202
 | FR3 gaps, FR18 stale flag | Done | |
 | FR4, FR5 profiles | Partial | Compliance, default and per-request profiles work; thresholds for sound, light and air quality are placeholders, the others need a check against the standard ([#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4)) |
 | FR6 Saaty weights, FR7 to FR10, FR12 ranking | Done | Slots are scored with current readings (D20); a forecast is outlook |
-| FR11 API 1, FR13 Swagger | Done | A developer account cannot read the sensor history yet: open in [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93) |
+| FR11 API 1, FR13 Swagger | Done | A developer uses a normal user account, which may read all input data, also over a period |
 | FR14, FR15 user interface UI1 | Partial | Room cards with the latest readings only; ranking, preferences, profile editor and the Swagger tab are missing ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37), [#39](https://github.com/Lem0n3de8/IOT-Group-2/issues/39)) |
 | FR16 admin interface UI2 | Done | Plots, disconnection periods, stale sensors, facilities and bookings ([#26](https://github.com/Lem0n3de8/IOT-Group-2/issues/26)); unit tests cover the logic, the screens are checked by hand; not yet run on the Pi |
 | FR17 authentication | Partial | Login, roles and token checks work on the Pi (D21, D24). Missing: the UI1 login ([#99](https://github.com/Lem0n3de8/IOT-Group-2/issues/99)), so the Pi runs with `USER_LOGIN_REQUIRED=0` until then; a wrong role still answers 401 instead of 403 ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)) |
 | FR19 presets | Not started | [#47](https://github.com/Lem0n3de8/IOT-Group-2/issues/47) |
 | FR20 accessibility filter | Done | |
 | FR21 interval configuration | Partial | One interval for all sensor types |
-| FR22 accounts | Partial | API done; missing: UI2 screen ([#97](https://github.com/Lem0n3de8/IOT-Group-2/issues/97)) and the route to change one's own password ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)) |
+| FR22 accounts | Partial | API done, also to change one's own password; missing: UI2 screen ([#97](https://github.com/Lem0n3de8/IOT-Group-2/issues/97)) |
 | FR23, FR24 booking, NFR17 | Not started | [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94); the calendar service already accepts bookings and refuses overlaps |
 | FR25 rooms left out | Partial | API done (`excluded` in the ranking); missing: UI1 screen ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37)) |
-| FR26 saved sets | Not started | [#105](https://github.com/Lem0n3de8/IOT-Group-2/issues/105) |
+| FR26 saved sets | Partial | API done (`/api/v1/preferences`); missing: UI1 screen ([#37](https://github.com/Lem0n3de8/IOT-Group-2/issues/37)) |
 | FR27 alerts | Partial | Pi done and tested with simulated messages; missing: the emergency sensor, the critical limits ([#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4)) and both UIs ([#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51)) |
 | FR28 room editing | Not started | [#91](https://github.com/Lem0n3de8/IOT-Group-2/issues/91) |
 | FR29 booking calendar | Not started | [#89](https://github.com/Lem0n3de8/IOT-Group-2/issues/89) |

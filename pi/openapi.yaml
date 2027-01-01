@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: RoomRank API
-  version: 0.6.0-draft
+  version: 0.7.0-draft
   description: |
     Draft contract of the Raspberry Pi service (Comm. E). Written before the code so that the frontends can start
     against it. Status: **draft, not agreed**: change it by pull request and get a review from the owner of every
@@ -20,10 +20,11 @@ info:
 
     Access (decisions D21 and D24): the system is closed. Every route except `/health`, the documentation and
     `POST /api/v1/auth/login` needs a token from that login as `Authorization: Bearer <token>`. Users and admins may
-    use the ranking, criteria, rooms, facilities, events and latest readings; the history routes (readings over a
-    period, gaps, sensor status) and the account routes are admin-only. Each operation lists the roles allowed in
-    `x-roles`. The checks are on unless the service runs in simulator mode (`AUTH_ENABLED`); `USER_LOGIN_REQUIRED=0`
-    switches off only the user check while a front end has no login yet. Tokens last one hour, without a refresh
+    use the ranking, criteria, rooms, facilities, events and readings; the sensor status and the account routes are
+    admin-only. Each operation lists the roles allowed in `x-roles`. No or an invalid token gives `401`; a valid
+    token with the wrong role gives `403`. A developer uses a normal user account. The checks are on unless the service runs in simulator mode (`AUTH_ENABLED`); `USER_LOGIN_REQUIRED=0`
+    switches off only the user check while a front end has no login yet; readings over a period, gaps and
+    preference sets need a login even then. Tokens last one hour, without a refresh
     route: the person logs in again.
 
     CORS: if the UIs are served from another origin than the Pi, the Pi must allow it (depends on decision #10).
@@ -35,6 +36,8 @@ tags:
   - name: API 2 - Ranking
   - name: Alerts
     description: Dangers in a room (emergency module). A hint, not a replacement for the alarm system of the building.
+  - name: Preferences
+    description: Named sets of needs, comparisons and profiles, private to the logged-in account.
   - name: Auth
     description: Bonus. Admin login, issues a JWT.
   - name: System
@@ -83,7 +86,7 @@ paths:
       tags: [API 1 - Input data]
       summary: Sensor values of a room over a period
       operationId: getReadings
-      x-roles: [admin]
+      x-roles: [user, admin]
       security:
         - bearerAuth: []
       parameters:
@@ -139,7 +142,7 @@ paths:
       tags: [API 1 - Input data]
       summary: Periods in which a sensor was disconnected
       operationId: getSensorGaps
-      x-roles: [admin]
+      x-roles: [user, admin]
       security:
         - bearerAuth: []
       parameters:
@@ -216,6 +219,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/SensorStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/ranking:
     get:
       tags: [API 2 - Ranking]
@@ -352,6 +356,7 @@ paths:
                 items: { $ref: '#/components/schemas/Alert' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/alerts/{alertId}/acknowledge:
     post:
       tags: [Alerts]
@@ -371,6 +376,7 @@ paths:
               schema: { $ref: '#/components/schemas/Alert' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: No such alert
           content:
@@ -395,6 +401,100 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AlertId'
       responses: *alertChange
+  /api/v1/preferences:
+    get:
+      tags: [Preferences]
+      summary: Your saved preference sets
+      operationId: listPreferenceSets
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The sets of the logged-in account, ordered by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PreferenceSet' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Preferences]
+      summary: Save a preference set
+      description: |
+        Checked with the rules of a ranking request. To use a set, send its values as the query parameters of
+        `GET /api/v1/ranking`; the time window is not part of it. If `isDefault` is true, no other set of the account
+        stays the default. Deleting an account deletes its sets.
+      operationId: createPreferenceSet
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      requestBody: &preferenceBody
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferenceSetInput' }
+      responses:
+        '201':
+          description: The set with its id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreferenceSet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: The account has a set with that name (code `name_taken`) or already 20 sets (code `limit_reached`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/preferences/{setId}:
+    put:
+      tags: [Preferences]
+      summary: Replace a preference set
+      description: Replaces the whole set. A field that is left out gets its default value.
+      operationId: replacePreferenceSet
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SetId'
+      requestBody: *preferenceBody
+      responses:
+        '200':
+          description: The set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreferenceSet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': &noSet
+          description: No such set, or it belongs to another account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The account has another set with that name (code `name_taken`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Preferences]
+      summary: Delete a preference set
+      operationId: deletePreferenceSet
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SetId'
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': *noSet
   /api/v1/auth/login:
     post:
       tags: [Auth]
@@ -422,10 +522,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [token, expiresAt]
+                required: [token, expiresAt, role]
                 properties:
                   token: { type: string, description: 'JWT, HS256, claims sub, roles, iat, exp, iss, aud' }
                   expiresAt: { type: string, format: date-time }
+                  role: { type: string, enum: [user, admin] }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401':
           description: Wrong username or password (code `login_failed`)
@@ -448,6 +549,59 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/auth/password:
+    post:
+      tags: [Auth]
+      summary: Change your own password
+      description: |
+        Wrong current passwords count as failed logins. Tokens already issued stay valid until they expire. The
+        password of the administrator of the environment is changed on the Pi.
+      operationId: changePassword
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, format: password, minLength: 1, maxLength: 1024 }
+                newPassword: { type: string, format: password, minLength: 12, maxLength: 1024 }
+      responses:
+        '204': { description: Changed }
+        '400':
+          description: The new password is too short (code `invalid_account`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: The current password is wrong (code `wrong_password`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The administrator of the environment (code `fixed_account`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Too many wrong passwords (code `too_many_attempts`)
+          headers:
+            Retry-After:
+              description: Seconds until the next attempt
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '501':
+          description: Authentication is not configured (code `login_unavailable`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/v1/users:
     get:
       tags: [Auth]
@@ -466,6 +620,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Auth]
       summary: Create an account
@@ -493,6 +648,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: The username is taken (code `account_exists`)
           content:
@@ -519,6 +675,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
@@ -526,7 +683,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Admin token from `POST /api/v1/auth/login`. Required on admin routes unless in simulator mode.
+      description: Token from `POST /api/v1/auth/login`. Required on the marked routes unless in simulator mode.
   parameters:
     RoomId:
       name: roomId
@@ -535,6 +692,11 @@ components:
       schema: { type: string, example: Room_1 }
     AlertId:
       name: alertId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    SetId:
+      name: setId
       in: path
       required: true
       schema: { type: integer, format: int64, minimum: 1 }
@@ -567,6 +729,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: The token is valid, but its role may not use this route (code `forbidden`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
   schemas:
     Quantity:
       type: string
@@ -596,6 +763,60 @@ components:
         acknowledgedAt: { type: string, format: date-time, nullable: true }
         endedAt: { type: string, format: date-time, nullable: true }
         closedByAdmin: { type: boolean }
+    PreferenceSetInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, example: Quiet study }
+        isDefault: { type: boolean, default: false }
+        facilities:
+          type: array
+          maxItems: 20
+          default: []
+          items:
+            type: object
+            required: [type]
+            properties:
+              type: { type: string, minLength: 1, maxLength: 64, example: videoprojector }
+              minQuantity: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+        minSeats: { type: integer, minimum: 1, maximum: 10000, nullable: true }
+        accessible: { type: boolean, default: false }
+        slotMinutes: { type: integer, minimum: 15, maximum: 480, default: 60 }
+        comparisons:
+          type: array
+          maxItems: 50
+          default: []
+          items:
+            type: object
+            required: [criterionA, criterionB, value]
+            properties:
+              criterionA: { $ref: '#/components/schemas/Quantity' }
+              criterionB: { $ref: '#/components/schemas/Quantity' }
+              value:
+                type: number
+                description: How many times more important A is than B on the Saaty scale, 1/9 to 9.
+                example: 3
+        profiles:
+          type: array
+          maxItems: 10
+          default: []
+          items:
+            type: object
+            required: [criterion]
+            description: The desired range of one criterion, with the sides of `Profile`.
+            properties:
+              criterion: { $ref: '#/components/schemas/Quantity' }
+              a: { type: number, nullable: true }
+              b: { type: number, nullable: true }
+              c: { type: number, nullable: true }
+              d: { type: number, nullable: true }
+    PreferenceSet:
+      allOf:
+        - $ref: '#/components/schemas/PreferenceSetInput'
+        - type: object
+          required: [id, isDefault, facilities, minSeats, accessible, slotMinutes, comparisons, profiles]
+          properties:
+            id: { type: integer, format: int64 }
     NewUser:
       type: object
       required: [username, password]

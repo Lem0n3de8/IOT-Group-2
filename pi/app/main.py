@@ -14,12 +14,13 @@ from app.adapters.jwt_auth import JwtArgon2Auth
 from app.adapters.mqtt_ingest import MqttIngest
 from app.adapters.simulator import SimulatedCalendar, SimulatedFacilities, sensor_messages
 from app.adapters.web_sources import HttpCalendar, HttpFacilities
-from app.api import errors, routes_alerts, routes_auth, routes_input, routes_ranking
+from app.api import errors, routes_alerts, routes_auth, routes_input, routes_preferences, routes_ranking
 from app.api.deps import Container
 from app.config import Settings
 from app.repositories.memory import (
     MemoryAlertRepository,
     MemoryGapRepository,
+    MemoryPreferenceRepository,
     MemoryReadingRepository,
     MemoryRoomRepository,
     MemoryUserRepository,
@@ -29,6 +30,7 @@ from app.repositories.postgres import (
     Database,
     PostgresAlertRepository,
     PostgresGapRepository,
+    PostgresPreferenceRepository,
     PostgresReadingRepository,
     PostgresRoomRepository,
     PostgresUserRepository,
@@ -41,6 +43,7 @@ from app.services.criteria_service import CriteriaService
 from app.services.gap_service import GapService
 from app.services.ingest_service import IngestService
 from app.services.monitoring_service import MonitoringService
+from app.services.preference_service import PreferenceService
 from app.services.ranking_service import RankingService
 from app.services.retention_service import RetentionService
 from app.services.sync_service import SyncService
@@ -63,17 +66,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.database_url:
         database = Database(settings.database_url)
         migrate(database)  # fails fast if the database is unreachable or a migration was edited
-        readings, rooms, gap_repo, user_repo, alert_repo = (
+        readings, rooms, gap_repo, user_repo, alert_repo, preference_repo = (
             PostgresReadingRepository(database),
             PostgresRoomRepository(database),
             PostgresGapRepository(database),
             PostgresUserRepository(database),
             PostgresAlertRepository(database),
+            PostgresPreferenceRepository(database),
         )
     else:
         logging.getLogger(__name__).warning("no DATABASE_URL: using in-memory storage, data is lost on restart")
         readings, rooms, gap_repo = MemoryReadingRepository(), MemoryRoomRepository(), MemoryGapRepository()
-        user_repo, alert_repo = MemoryUserRepository(), MemoryAlertRepository()
+        user_repo, alert_repo, preference_repo = (
+            MemoryUserRepository(),
+            MemoryAlertRepository(),
+            MemoryPreferenceRepository(),
+        )
     # One day more than the ranking may ask for, so the far end is already known between two syncs.
     sync = SyncService(rooms, *sources(settings), window_days=settings.calendar_days + 1)
     gaps = GapService(readings, gap_repo, settings)
@@ -90,9 +98,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         calendar_read=lambda: sync.calendar_ok_at is not None,
         rooms_in_alert=lambda: {a.room_id for a in alerts.active()},
     )
+    preferences = PreferenceService(preference_repo, ranking)
     # Fails fast on a half or invalid configuration (decision D21).
-    auth = AuthService(JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None, settings, user_repo)
-    container = Container(CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth, alerts)
+    auth = AuthService(
+        JwtArgon2Auth(settings.jwt_secret) if settings.jwt_secret else None,
+        settings,
+        user_repo,
+        on_delete=preferences.forget,
+    )
+    container = Container(
+        CatalogService(rooms), monitoring, ranking, ingest, sync, gaps, criteria, auth, alerts, preferences
+    )
 
     if settings.simulator:  # demo data without hardware (decision D6)
         sync.sync()
@@ -148,13 +164,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(settings.cors_origins),
-            allow_methods=["GET", "POST"],
+            allow_methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
             allow_credentials=False,  # tokens travel in a header, not in cookies
             max_age=600,
         )
     errors.install(app)
-    for router in (routes_input.router, routes_ranking.router, routes_alerts.router, routes_auth.router):
+    for router in (
+        routes_input.router,
+        routes_ranking.router,
+        routes_alerts.router,
+        routes_preferences.router,
+        routes_auth.router,
+    ):
         app.include_router(router)
 
     @app.get("/health", tags=["System"])
