@@ -252,5 +252,4 @@ contract.
 |---|---|
 | Sources and values of the criteria, and the critical limits for alerts | [#4](https://github.com/Lem0n3de8/IOT-Group-2/issues/4) |
 | Sensor for the emergency module | [#51](https://github.com/Lem0n3de8/IOT-Group-2/issues/51) |
-| Whether the role `user` may read the sensor history: developers have this role, and US15 promises them the data of a period, but the history routes are for `admin` only | [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93) |
 | Whether the pitch runs on the Pi or through a VPS | [#95](https://github.com/Lem0n3de8/IOT-Group-2/issues/95) |

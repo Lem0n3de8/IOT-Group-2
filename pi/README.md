@@ -51,7 +51,7 @@ never a wildcard.
 
 Decisions D21 and D24, rules in [`docs/components/frontend-admin/security.md`](../docs/components/frontend-admin/security.md).
 Every route except the login, `/health` and Swagger needs `Authorization: Bearer <token>`, from
-`POST /api/v1/auth/login`; history, gap, sensor-status and account routes need the `admin` role. The admin comes from
+`POST /api/v1/auth/login`; sensor-status, alert-handling and account routes need the `admin` role (`403` otherwise). The admin comes from
 the environment, other users from the `app_user` table (`POST /api/v1/users`, admin only). Settings, environment only:
 
 | Variable | Meaning |
@@ -137,7 +137,7 @@ if a change needs an arrow that is not in the list, change the design first, not
 | scoring: compliance, AHP, aggregate, free-slot search | measure the ranking on the Pi (#20, NFR1) |
 | ingest with validation and ack-after-commit | broker accounts (#20) |
 | PostgreSQL repositories, migration runner | real values in `ml/criteria.json` (Daniel, #4) |
-| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | 403 for a wrong role, role in the login answer, change of password (#93) |
+| MQTT subscriber for Misael's node messages, tested with a real broker (#1) | |
 | admin login, user accounts and token checks on all routes (D21, D24, #45, #98) | booking (#94) |
 | sync service and scheduler, adapters for both web services, simulator that keeps pushing | end-to-end run on the Pi (`docs/components/pi/hardware-test.md`) |
 | reasons for rooms left out of the ranking (#105) | saved preference sets (#105) |

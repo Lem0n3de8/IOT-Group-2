@@ -186,6 +186,14 @@ class MemoryUserRepository:
     def users(self) -> list[User]:
         return sorted(self._users.values(), key=lambda u: u.username.lower())
 
+    def set_password(self, username: str, password_hash: str) -> bool:
+        with self._lock:
+            user = self._users.get(username.lower())
+            if user is None:
+                return False
+            self._users[username.lower()] = replace(user, password_hash=password_hash)
+            return True
+
     def remove(self, username: str) -> bool:
         with self._lock:
             return self._users.pop(username.lower(), None) is not None

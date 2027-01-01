@@ -80,5 +80,8 @@ class UserRepository(Protocol):
     def users(self) -> list[User]:
         """All users, ordered by username."""
 
+    def set_password(self, username: str, password_hash: str) -> bool:
+        """True if the user existed."""
+
     def remove(self, username: str) -> bool:
         """True if the user existed."""

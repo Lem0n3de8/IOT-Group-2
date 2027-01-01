@@ -20,10 +20,11 @@ info:
 
     Access (decisions D21 and D24): the system is closed. Every route except `/health`, the documentation and
     `POST /api/v1/auth/login` needs a token from that login as `Authorization: Bearer <token>`. Users and admins may
-    use the ranking, criteria, rooms, facilities, events and latest readings; the history routes (readings over a
-    period, gaps, sensor status) and the account routes are admin-only. Each operation lists the roles allowed in
-    `x-roles`. The checks are on unless the service runs in simulator mode (`AUTH_ENABLED`); `USER_LOGIN_REQUIRED=0`
-    switches off only the user check while a front end has no login yet. Tokens last one hour, without a refresh
+    use the ranking, criteria, rooms, facilities, events and readings; the sensor status and the account routes are
+    admin-only. Each operation lists the roles allowed in `x-roles`. No or an invalid token gives `401`; a valid
+    token with the wrong role gives `403`. A developer uses a normal user account. The checks are on unless the service runs in simulator mode (`AUTH_ENABLED`); `USER_LOGIN_REQUIRED=0`
+    switches off only the user check while a front end has no login yet; readings over a period and gaps need a
+    login even then. Tokens last one hour, without a refresh
     route: the person logs in again.
 
     CORS: if the UIs are served from another origin than the Pi, the Pi must allow it (depends on decision #10).
@@ -83,7 +84,7 @@ paths:
       tags: [API 1 - Input data]
       summary: Sensor values of a room over a period
       operationId: getReadings
-      x-roles: [admin]
+      x-roles: [user, admin]
       security:
         - bearerAuth: []
       parameters:
@@ -139,7 +140,7 @@ paths:
       tags: [API 1 - Input data]
       summary: Periods in which a sensor was disconnected
       operationId: getSensorGaps
-      x-roles: [admin]
+      x-roles: [user, admin]
       security:
         - bearerAuth: []
       parameters:
@@ -216,6 +217,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/SensorStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/ranking:
     get:
       tags: [API 2 - Ranking]
@@ -352,6 +354,7 @@ paths:
                 items: { $ref: '#/components/schemas/Alert' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/alerts/{alertId}/acknowledge:
     post:
       tags: [Alerts]
@@ -371,6 +374,7 @@ paths:
               schema: { $ref: '#/components/schemas/Alert' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: No such alert
           content:
@@ -422,10 +426,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [token, expiresAt]
+                required: [token, expiresAt, role]
                 properties:
                   token: { type: string, description: 'JWT, HS256, claims sub, roles, iat, exp, iss, aud' }
                   expiresAt: { type: string, format: date-time }
+                  role: { type: string, enum: [user, admin] }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401':
           description: Wrong username or password (code `login_failed`)
@@ -448,6 +453,59 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/auth/password:
+    post:
+      tags: [Auth]
+      summary: Change your own password
+      description: |
+        Wrong current passwords count as failed logins. Tokens already issued stay valid until they expire. The
+        password of the administrator of the environment is changed on the Pi.
+      operationId: changePassword
+      x-roles: [user, admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, format: password, minLength: 1, maxLength: 1024 }
+                newPassword: { type: string, format: password, minLength: 12, maxLength: 1024 }
+      responses:
+        '204': { description: Changed }
+        '400':
+          description: The new password is too short (code `invalid_account`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: The current password is wrong (code `wrong_password`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The administrator of the environment (code `fixed_account`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Too many wrong passwords (code `too_many_attempts`)
+          headers:
+            Retry-After:
+              description: Seconds until the next attempt
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '501':
+          description: Authentication is not configured (code `login_unavailable`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/v1/users:
     get:
       tags: [Auth]
@@ -466,6 +524,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Auth]
       summary: Create an account
@@ -493,6 +552,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: The username is taken (code `account_exists`)
           content:
@@ -519,6 +579,7 @@ paths:
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
@@ -526,7 +587,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Admin token from `POST /api/v1/auth/login`. Required on admin routes unless in simulator mode.
+      description: Token from `POST /api/v1/auth/login`. Required on the marked routes unless in simulator mode.
   parameters:
     RoomId:
       name: roomId
@@ -564,6 +625,11 @@ components:
       headers:
         WWW-Authenticate:
           schema: { type: string, example: Bearer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: The token is valid, but its role may not use this route (code `forbidden`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

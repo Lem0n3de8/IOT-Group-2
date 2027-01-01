@@ -16,9 +16,9 @@ from app.services.auth_service import (
     AccountExists,
     AccountNotFound,
     AuthService,
+    Forbidden,
     InvalidAccount,
     LoginRefused,
-    NotAuthorized,
     TooManyAttempts,
 )
 
@@ -49,7 +49,7 @@ def make_user(client, name="alice", password=USER_PASSWORD, role="user"):
     return client.post("/api/v1/users", json={"username": name, "password": password, "role": role}, headers=admin)
 
 
-def test_an_admin_creates_a_user_who_can_read_but_not_see_the_history(client):
+def test_an_admin_creates_a_user_who_can_read_but_not_administer(client):
     r = make_user(client)
     assert r.status_code == 201
     assert r.json()["username"] == "alice" and r.json()["role"] == "user"
@@ -57,8 +57,8 @@ def test_an_admin_creates_a_user_who_can_read_but_not_see_the_history(client):
     user = bearer(token(client, "alice", USER_PASSWORD))
     assert client.get("/api/v1/rooms", headers=user).status_code == 200
     assert client.get("/api/v1/ranking", headers=user).status_code == 200
-    assert client.get("/api/v1/sensors/status", headers=user).status_code == 401  # admin-only (D21)
-    assert client.get("/api/v1/users", headers=user).status_code == 401
+    assert client.get("/api/v1/sensors/status", headers=user).status_code == 403  # admin-only (D21)
+    assert client.get("/api/v1/users", headers=user).status_code == 403
 
 
 def test_the_user_token_carries_the_user_role(client):
@@ -140,7 +140,7 @@ def test_one_user_cannot_lock_out_the_others(client):
 def test_a_token_without_a_known_role_is_not_a_user_token():
     auth = AuthService(JwtArgon2Auth(SECRET), Settings(auth_enabled=True, **AUTH), MemoryUserRepository())
     other = JwtArgon2Auth(SECRET).issue("x", ("client",), datetime.now(UTC), datetime.now(UTC) + timedelta(hours=1))
-    with pytest.raises(NotAuthorized):
+    with pytest.raises(Forbidden):
         auth.authorize_user(other)
 
 
@@ -156,12 +156,55 @@ def test_service_rules():
         auth.delete_user("nobody")
     with pytest.raises(LoginRefused):
         auth.login("dave", "wrong")
-    _, expires = auth.login("dave", USER_PASSWORD)
-    assert expires > datetime.now(UTC)
+    done = auth.login("dave", USER_PASSWORD)
+    assert done.expires_at > datetime.now(UTC) and done.role == "user"
     with pytest.raises(TooManyAttempts):
         for _ in range(MAX_FAILURES + 1):
             with contextlib.suppress(LoginRefused):
                 auth.login("dave", "wrong")
+
+
+NEW_PASSWORD = "another long password"
+
+
+def change(client, headers, current=USER_PASSWORD, new=NEW_PASSWORD):
+    body = {"currentPassword": current, "newPassword": new}
+    return client.post("/api/v1/auth/password", json=body, headers=headers)
+
+
+def test_a_user_changes_the_first_password(client):
+    make_user(client)
+    assert change(client, bearer(token(client, "alice", USER_PASSWORD))).status_code == 204
+    old = client.post("/api/v1/auth/login", json={"username": "alice", "password": USER_PASSWORD})
+    assert old.status_code == 401
+    assert token(client, "alice", NEW_PASSWORD)
+
+
+def test_a_refused_password_change_keeps_the_old_password(client):
+    make_user(client)
+    user = bearer(token(client, "alice", USER_PASSWORD))
+    assert change(client, {}).status_code == 401
+    assert change(client, user, new="short").json()["code"] == "invalid_account"
+    wrong = change(client, user, current="not my password")
+    assert wrong.status_code == 403 and wrong.json()["code"] == "wrong_password"
+    assert token(client, "alice", USER_PASSWORD)
+
+
+def test_guessing_the_current_password_is_limited_like_a_login(client):
+    make_user(client)
+    user = bearer(token(client, "alice", USER_PASSWORD))
+    for _ in range(MAX_FAILURES):
+        assert change(client, user, current="not my password").status_code == 403
+    assert change(client, user).status_code == 429
+
+
+def test_the_environment_admin_and_deleted_accounts_cannot_change_a_password(client):
+    admin = bearer(token(client))
+    assert change(client, admin, current=ADMIN_PASSWORD).json()["code"] == "fixed_account"
+    make_user(client)
+    user = bearer(token(client, "alice", USER_PASSWORD))
+    client.delete("/api/v1/users/alice", headers=admin)
+    assert change(client, user).status_code == 401
 
 
 def test_memory_repository_contract():
@@ -173,4 +216,6 @@ def test_memory_repository_contract():
     assert not repo.add(User("ZED", "h", "user", now))
     assert [u.username for u in repo.users()] == ["amy", "Zed"]
     assert repo.get("zed").username == "Zed" and repo.get("nobody") is None
+    assert repo.set_password("ZED", "h2") and repo.get("Zed") == User("Zed", "h2", "user", now)
+    assert not repo.set_password("nobody", "h2")
     assert repo.remove("ZED") and not repo.remove("zed")

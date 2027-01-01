@@ -112,6 +112,8 @@ def test_user_accounts_are_stored_once_per_name_without_case(db):
     assert not repo.add(User("alice", "other", "admin", T0))
     assert repo.get("ALICE") == User("Alice", "hash", "user", T0)
     assert [u.username for u in repo.users()] == ["Alice"]
+    assert repo.set_password("alice", "new") and repo.get("Alice").password_hash == "new"
+    assert not repo.set_password("nobody", "new")
     assert repo.remove("alice") and not repo.remove("alice")
 
 

@@ -10,10 +10,11 @@ import threading
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 from app.config import Settings
 from app.domain.models import User
-from app.ports.auth import AuthPort, InvalidToken
+from app.ports.auth import AuthPort, InvalidToken, TokenClaims
 from app.repositories.base import UserRepository
 
 _log = logging.getLogger(__name__)
@@ -44,7 +45,19 @@ class TooManyAttempts(Exception):
 
 
 class NotAuthorized(Exception):
-    """Missing or invalid token, or a token without the needed role."""
+    """Missing or invalid token: the person has to log in (again)."""
+
+
+class Forbidden(Exception):
+    """A valid token whose role may not do this. Logging in again would not help."""
+
+
+class WrongPassword(Exception):
+    """The current password given for a password change is wrong."""
+
+
+class FixedAccount(Exception):
+    """The administrator of the environment: its password is changed on the Pi, not through the API."""
 
 
 class InvalidAccount(Exception):
@@ -57,6 +70,12 @@ class AccountExists(Exception):
 
 class AccountNotFound(Exception):
     pass
+
+
+class Login(NamedTuple):
+    token: str
+    expires_at: datetime
+    role: str
 
 
 class AuthService:
@@ -113,8 +132,14 @@ class AuthService:
                 total += len(window)
         return total
 
-    def login(self, username: str, password: str) -> tuple[str, datetime]:
-        """A token and its expiry time for the administrator of the environment or a stored account."""
+    def login(self, username: str, password: str) -> Login:
+        """A token for the administrator of the environment or a stored account."""
+        subject, role, now = self._check_password(username, password)
+        expires_at = now + self._ttl
+        return Login(self._port.issue(subject, (role,), now, expires_at), expires_at, role)
+
+    def _check_password(self, username: str, password: str) -> tuple[str, str, datetime]:
+        """Name, role and time of the check. Every wrong password counts towards the limit, wherever it is asked."""
         if not self.configured or self._port is None or not self._username or not self._hash:
             raise LoginUnavailable
         now = self._clock().replace(microsecond=0)  # whole seconds, like "exp" in the token
@@ -149,30 +174,30 @@ class AuthService:
             window = self._failures.get(key)
             if window and now in window:  # pruned already if the check took longer than the window
                 window.remove(now)
-        expires_at = now + self._ttl
-        return self._port.issue(subject, (role,), now, expires_at), expires_at
+        return subject, role, now
 
-    def _claims_roles(self, token: str | None) -> tuple[str, ...]:
+    def _claims(self, token: str | None) -> TokenClaims:
         if not token or self._port is None:
             raise NotAuthorized
         try:
-            return self._port.verify(token).roles
+            return self._port.verify(token)
         except InvalidToken as exc:
             raise NotAuthorized from exc
 
     def authorize_admin(self, token: str | None) -> None:
-        """Raise ``NotAuthorized`` unless the token is a valid admin token. Everyone passes while checks are off."""
-        if not self.enabled:
-            return
-        if ADMIN_ROLE not in self._claims_roles(token):
-            raise NotAuthorized
+        """Pass only a valid admin token (``NotAuthorized``, ``Forbidden``). Everyone passes while checks are off."""
+        if self.enabled and ADMIN_ROLE not in self._claims(token).roles:
+            raise Forbidden
 
     def authorize_user(self, token: str | None) -> None:
-        """Raise ``NotAuthorized`` unless the token belongs to a user or an admin (decision D24)."""
-        if not self.enabled or not self._user_login_required:
-            return
-        if not set(self._claims_roles(token)) & set(ROLES):
-            raise NotAuthorized
+        """Pass only a valid token of a user or an admin (decision D24), unless the user login is switched off."""
+        if self._user_login_required:
+            self.authorize_login(token)
+
+    def authorize_login(self, token: str | None) -> None:
+        """Like ``authorize_user``, but also while ``USER_LOGIN_REQUIRED=0``: for data no page shows without login."""
+        if self.enabled and not set(self._claims(token).roles) & set(ROLES):
+            raise Forbidden
 
     # Account management, called by the admin routes only.
 
@@ -183,8 +208,7 @@ class AuthService:
             raise InvalidAccount("username must be 3 to 64 letters, digits or . _ @ -")
         if role not in ROLES:
             raise InvalidAccount("role must be user or admin")
-        if len(password) < MIN_PASSWORD_CHARS:
-            raise InvalidAccount(f"password must have at least {MIN_PASSWORD_CHARS} characters")
+        self._check_new_password(password)
         if self._is_env_admin(username):
             raise AccountExists
         user = User(username, self._port.hash_password(password), role, self._clock())
@@ -192,6 +216,29 @@ class AuthService:
             raise AccountExists
         _log.info("account created with role %s", role)  # not the name: it may be a person's name
         return user
+
+    @staticmethod
+    def _check_new_password(password: str) -> None:
+        if len(password) < MIN_PASSWORD_CHARS:
+            raise InvalidAccount(f"password must have at least {MIN_PASSWORD_CHARS} characters")
+
+    def change_password(self, token: str | None, current: str, new: str) -> None:
+        """A person changes their own password. Tokens already issued stay valid until they expire (D21)."""
+        if self._users is None or self._port is None or not self.configured:
+            raise LoginUnavailable
+        username = self._claims(token).subject
+        if self._is_env_admin(username):
+            raise FixedAccount
+        if self._users.get(username) is None:  # deleted after the login
+            raise NotAuthorized
+        self._check_new_password(new)
+        try:
+            self._check_password(username, current)
+        except LoginRefused as exc:
+            raise WrongPassword from exc
+        if not self._users.set_password(username, self._port.hash_password(new)):
+            raise NotAuthorized
+        _log.info("password changed")
 
     def list_users(self) -> list[User]:
         return self._users.users() if self._users else []

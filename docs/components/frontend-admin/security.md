@@ -15,8 +15,8 @@ infrastructure on the Pi.
 
 | What | Protected by | Where |
 |---|---|---|
-| Admin routes of API 1 (sensor history, gaps, sensor status) | Admin JWT | This document |
-| Rankings, rooms, facilities, events, criteria, latest readings | JWT of any logged-in user (D24) | This document |
+| Admin routes: sensor status, alert history and handling, accounts | Admin JWT | This document |
+| Rankings, rooms, facilities, events, criteria, readings and gaps, active alerts | JWT of any logged-in user (D24) | This document |
 | Bookings (planned, [#94](https://github.com/Lem0n3de8/IOT-Group-2/issues/94)) | JWT; limits per account (BR6); own bookings only, except for an admin | D25 in [architecture.md](../../architecture.md) |
 | Secrets (admin password hash, token secret) | Environment only, never committed (NFR4) | [Secrets](#secrets) |
 | Comm. B (MQTT broker) | Nothing yet: the broker accepts anyone | Security module, [#100](https://github.com/Lem0n3de8/IOT-Group-2/issues/100) |
@@ -27,20 +27,21 @@ infrastructure on the Pi.
 | Role | Who | Gets |
 |---|---|---|
 | anonymous | Anyone on the network | Only `/health`, Swagger and the login |
-| `user` | End users, through UI1 (D24) | Ranking, criteria, rooms, facilities, events, latest readings |
-| `admin` | The administrator, through UI2 | Everything a user gets, the history routes and the account routes |
+| `user` | End users, through UI1 (D24) | Ranking, criteria, rooms, facilities, events, readings with their history and gaps, active alerts, own password |
+| `admin` | The administrator, through UI2 | Everything a user gets, sensor status, alert history and handling, and the account routes |
 
 Third-party developers use a normal `user` account ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)).
 
-The admin routes are the ones marked `bearerAuth` in [`pi/openapi.yaml`](../../../pi/openapi.yaml):
+The protected routes are the ones marked `bearerAuth` in [`pi/openapi.yaml`](../../../pi/openapi.yaml):
 
 | Route | Access |
 |---|---|
-| `GET /api/v1/rooms/{roomId}/readings` | admin |
-| `GET /api/v1/rooms/{roomId}/gaps` | admin |
+| `GET /api/v1/rooms/{roomId}/readings`, `/gaps` | user or admin; always needs a login, also with `USER_LOGIN_REQUIRED=0` |
+| `GET /api/v1/alerts/history`, `POST /api/v1/alerts/{alertId}/acknowledge`, `/close` | admin |
 | `GET /api/v1/sensors/status` | admin |
 | `GET`, `POST /api/v1/users`, `DELETE /api/v1/users/{username}` | admin |
-| Ranking, criteria, rooms, facilities, events, latest readings | user or admin (D24) |
+| Ranking, criteria, rooms, facilities, events, latest readings, active alerts | user or admin (D24) |
+| `POST /api/v1/auth/password` | user or admin, for their own account only |
 | `POST /api/v1/auth/login`, `/health`, Swagger | public |
 
 Every route marked `bearerAuth` in the contract lists its roles in `x-roles`. A new admin route is protected by
@@ -54,8 +55,8 @@ page yet (default on; it has no effect while the checks are off).
   `. _ @ -`, unique without regard to case), Argon2id hash, role `user` or `admin`, creation time.
 - The administrator of the environment (below) is the first account and cannot be deleted through the API. It creates
   the others with `POST /api/v1/users` (password of 12 characters or more). There is no
-  self-registration. The administrator hands over a first password, which the user then changes (route planned,
-  [#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)). Usernames are pseudonyms: do not use a full name.
+  self-registration. The administrator hands over a first password, which the user then changes with
+  `POST /api/v1/auth/password` (current and new password; wrong ones count as failed logins). Usernames are pseudonyms: do not use a full name.
 - Failed logins are counted per username (5 in a minute, then `429`), and 100 in a minute for all names together, so
   one person cannot lock out the others and guessing many names stays expensive.
 - A deleted account keeps working until its token expires (one hour, no revocation, D21).
@@ -77,7 +78,7 @@ page yet (default on; it has no effect while the checks are off).
 | Format and library | JWT, PyJWT |
 | Algorithm | `HS256`; verification accepts `HS256` only (no `none`, no algorithm taken from the token) |
 | Secret | `JWT_SECRET`, at least 32 random bytes. With auth enabled, the service refuses to start if it is missing or shorter |
-| Claims | `sub` (username), `roles: ["admin"]`, `iat`, `exp`, `iss: roomrank-pi`, `aud: roomrank-api`; all required and checked |
+| Claims | `sub` (username), `roles` (`["user"]` or `["admin"]`), `iat`, `exp`, `iss: roomrank-pi`, `aud: roomrank-api`; all required and checked |
 | Lifetime | 1 h, 30 s leeway. No refresh route: the admin logs in again |
 | Logout | UI2 forgets the token. There is no server-side revocation |
 | Revoke every token | Change `JWT_SECRET` and restart the service |
@@ -86,15 +87,15 @@ page yet (default on; it has no effect while the checks are off).
 
 - `require_admin()` in [`pi/app/api/deps.py`](../../../pi/app/api/deps.py) stays the single place that decides
   access, so routes do not change when the rules do.
-- A missing, malformed, expired or wrongly signed token, or one without the `admin` role, gives `401`
+- A missing, malformed, expired or wrongly signed token gives `401`
   `unauthorized` with the usual `{code, message}` body and a `WWW-Authenticate: Bearer` header. One message for all
-  these cases. A valid token with the wrong role will answer `403`, so that a UI does not end a good session ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93),
-  not built yet).
+  these cases. A valid token with the wrong role gives `403` `forbidden`, so that a UI does not end a good session
+  ([#93](https://github.com/Lem0n3de8/IOT-Group-2/issues/93)).
 - Login answers:
 
   | Status | Code | When |
   |---|---|---|
-  | `200` | | `{token, expiresAt}` |
+  | `200` | | `{token, expiresAt, role}` |
   | `400` | `invalid_parameter` | Username or password missing, empty or too long |
   | `401` | `login_failed` | Wrong username or password |
   | `429` | `too_many_attempts` | 5 failed logins within a minute; `Retry-After` gives the seconds to wait |

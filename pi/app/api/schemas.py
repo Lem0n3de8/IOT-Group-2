@@ -210,6 +210,11 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=1024)  # bounded: every login costs one Argon2 check
 
 
+class PasswordIn(BaseModel):
+    currentPassword: str = Field(min_length=1, max_length=1024)
+    newPassword: str = Field(min_length=1, max_length=1024)
+
+
 class UserIn(BaseModel):
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=1024)
@@ -229,3 +234,4 @@ class UserOut(BaseModel):
 class LoginOut(BaseModel):
     token: str
     expiresAt: datetime
+    role: Literal["user", "admin"]
