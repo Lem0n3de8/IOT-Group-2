@@ -5,6 +5,13 @@ import type { components } from './schema'
 export type Room = components['schemas']['Room']
 export type LatestReading = components['schemas']['LatestReading']
 export type Quantity = components['schemas']['Quantity']
+export type Facility = components['schemas']['Facility']
+export type Criterion = components['schemas']['Criterion']
+export type Profile = components['schemas']['Profile']
+export type Ranking = components['schemas']['Ranking']
+export type RoomScore = components['schemas']['RoomScore']
+export type Contribution = components['schemas']['Contribution']
+export type ExcludedRoom = components['schemas']['ExcludedRoom']
 
 // Empty means "same origin": the dev server (and later the Pi's proxy) forwards /api.
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -36,6 +43,20 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 
 export function getRooms(signal?: AbortSignal): Promise<Room[]> {
   return getJson<Room[]>('/api/v1/rooms', signal)
+}
+
+export function getRoomFacilities(roomId: string, signal?: AbortSignal): Promise<Facility[]> {
+  return getJson<Facility[]>(`/api/v1/rooms/${encodeURIComponent(roomId)}/facilities`, signal)
+}
+
+export function getCriteria(signal?: AbortSignal): Promise<Criterion[]> {
+  return getJson<Criterion[]>('/api/v1/criteria', signal)
+}
+
+/** REST API 2. The query is built from the user's preferences by `toRankingQuery`. */
+export function getRanking(query: URLSearchParams, signal?: AbortSignal): Promise<Ranking> {
+  const qs = query.toString()
+  return getJson<Ranking>(`/api/v1/ranking${qs ? `?${qs}` : ''}`, signal)
 }
 
 export function getLatestReadings(roomId: string, signal?: AbortSignal): Promise<LatestReading[]> {
