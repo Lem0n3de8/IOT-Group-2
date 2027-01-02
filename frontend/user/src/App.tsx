@@ -1,45 +1,46 @@
-import { RoomCard } from './components/RoomCard'
-import { useRoomReadings } from './hooks/useRoomReadings'
+import { useEffect, useState } from 'react'
+import { ApiDocsPage } from './pages/ApiDocsPage'
+import { FindRoomPage } from './pages/FindRoomPage'
+
+// Two tabs, as the brief asks: the room finder, and the API documentation for developers. Kept in the URL hash
+// (#/api), so a tab can be linked and the back button works, without a router.
+const TABS = [
+  { id: 'find', label: 'Find a room', Page: FindRoomPage },
+  { id: 'api', label: 'API for developers', Page: ApiDocsPage },
+] as const
+
+type TabId = (typeof TABS)[number]['id']
+
+function tabFromHash(): TabId {
+  const id = window.location.hash.replace(/^#\/?/, '')
+  return TABS.find((t) => t.id === id)?.id ?? 'find'
+}
 
 export default function App() {
-  const { rooms, loading, error, lastUpdated, refresh } = useRoomReadings()
+  const [tab, setTab] = useState<TabId>(tabFromHash)
 
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  const { Page } = TABS.find((t) => t.id === tab)!
   return (
-    <div className="page">
-      <header className="page-header">
-        <div>
-          <h1>Rooms right now</h1>
-          <p className="subtitle">Live conditions from each room's sensors</p>
-        </div>
-        <div className="status">
-          {lastUpdated && (
-            <span className="updated">
-              Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
-          <button type="button" onClick={refresh}>
-            Refresh
-          </button>
-        </div>
-      </header>
-
-      {error && (
-        <div className="banner" role="alert">
-          {error}
-          {rooms.length > 0 && ' The values below may be out of date.'}
-        </div>
-      )}
-
-      {loading && <p className="placeholder">Loading rooms…</p>}
-      {!loading && !error && rooms.length === 0 && (
-        <p className="placeholder">No rooms are known yet.</p>
-      )}
-
-      <main className="grid">
-        {rooms.map((entry) => (
-          <RoomCard key={entry.room.id} {...entry} />
-        ))}
-      </main>
-    </div>
+    <>
+      <nav className="topbar" aria-label="Main">
+        <span className="brand">RoomRank</span>
+        <ul>
+          {TABS.map((t) => (
+            <li key={t.id}>
+              <a href={`#/${t.id}`} aria-current={t.id === tab ? 'page' : undefined}>
+                {t.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <Page />
+    </>
   )
 }

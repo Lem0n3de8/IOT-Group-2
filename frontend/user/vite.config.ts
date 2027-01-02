@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => {
   const piUrl = env.PI_URL || 'http://localhost:8000'
   return {
     plugins: [react()],
+    // Swagger UI (API docs tab) is one ~1.6 MB chunk, loaded only when that tab is opened.
+    build: { chunkSizeWarningLimit: 1800 },
     server: {
       port: 5173,
       proxy: {

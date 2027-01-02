@@ -202,6 +202,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Active alerts
+         * @description Alerts that have not ended, oldest first, for the emergency banner. A room in this list is not ranked.
+         */
+        get: operations["listActiveAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alerts of a period */
+        get: operations["getAlertHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{alertId}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an alert as seen
+         * @description This does not end the alert, and the room stays out of the ranking. Repeating it changes nothing.
+         */
+        post: operations["acknowledgeAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{alertId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an alert by hand
+         * @description For a node that went offline during an alert, which otherwise stays active. If the node still reports danger,
+         *     its next message starts a new alert.
+         */
+        post: operations["closeAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -212,11 +290,56 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Admin login (bonus)
-         * @description Returns a short-lived token. There is no refresh route; the admin logs in again when it expires.
+         * Login (user or admin)
+         * @description Returns a token valid for one hour for a stored account or the administrator of the environment. There is no refresh route; the person logs in again when it expires.
+         *     A wrong username and a wrong password get the same answer. After 5 failed logins of one username within a
+         *     minute (or 100 failed logins of any name), the login is refused with `429` until the oldest failure is a
+         *     minute old.
          */
         post: operations["login"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the accounts
+         * @description The accounts in the database. The administrator of the environment (D21) is not listed.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Create an account
+         * @description The password is stored only as an Argon2id hash. A deleted or changed account keeps working until its token
+         *     expires (one hour, no revocation, D21).
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an account */
+        delete: operations["deleteUser"];
         options?: never;
         head?: never;
         patch?: never;
@@ -235,6 +358,48 @@ export interface components {
          * @enum {string}
          */
         Quantity: "temperature" | "co2" | "humidity" | "sound" | "light" | "pressure" | "airQuality";
+        Alert: {
+            /** Format: int64 */
+            id: number;
+            /** @example Room_1 */
+            roomId: string;
+            /**
+             * @description `node`: the emergency sensor of the node; `reading`: a normal value reached its critical limit.
+             * @enum {string}
+             */
+            source: "node" | "reading";
+            /**
+             * @description From a node its `alertType` (`unknown` if it sent none); for a reading the quantity.
+             * @example gas
+             */
+            type: string;
+            /** @enum {string} */
+            state: "active" | "acknowledged" | "closed";
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            acknowledgedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            closedByAdmin: boolean;
+        };
+        NewUser: {
+            username: string;
+            /** Format: password */
+            password: string;
+            /**
+             * @default user
+             * @enum {string}
+             */
+            role: "user" | "admin";
+        };
+        User: {
+            username: string;
+            /** @enum {string} */
+            role: "user" | "admin";
+            /** Format: date-time */
+            createdAt: string;
+        };
         Error: {
             /** @example invalid_parameter */
             code: string;
@@ -367,7 +532,20 @@ export interface components {
              *     known yet, or `calendar_unknown` when the bookings have never been read (no room can be called free).
              * @enum {string|null}
              */
-            emptyReason: "facility" | "seats" | "accessible" | "calendar" | "no_rooms" | "calendar_unknown" | null;
+            emptyReason: "alert" | "facility" | "seats" | "accessible" | "calendar" | "no_rooms" | "calendar_unknown" | null;
+            /**
+             * @description The rooms that are not in `rooms`, ordered by room id, each with every filter it failed. Empty with
+             *     `calendar_unknown`, because then no room was checked.
+             */
+            excluded: components["schemas"]["ExcludedRoom"][];
+        };
+        ExcludedRoom: {
+            room: components["schemas"]["Room"];
+            /**
+             * @description `alert`: a danger is reported in the room; `facility`: a required facility is missing or too few; `seats`: too few seats; `accessible`: not marked
+             *     accessible; `calendar`: no free slot of the requested length in the time window.
+             */
+            reasons: ("alert" | "facility" | "seats" | "accessible" | "calendar")[];
         };
     };
     responses: {
@@ -389,9 +567,10 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Missing or invalid token */
+        /** @description Missing or invalid token (code `unauthorized`, one message for every reason) */
         Unauthorized: {
             headers: {
+                "WWW-Authenticate"?: string;
                 [name: string]: unknown;
             };
             content: {
@@ -401,6 +580,7 @@ export interface components {
     };
     parameters: {
         RoomId: string;
+        AlertId: number;
         From: string;
         To: string;
     };
@@ -460,6 +640,7 @@ export interface operations {
                     "application/json": components["schemas"]["Room"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
         };
     };
     getReadings: {
@@ -520,6 +701,7 @@ export interface operations {
                     "application/json": components["schemas"]["LatestReading"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -570,6 +752,7 @@ export interface operations {
                     "application/json": components["schemas"]["Facility"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -597,6 +780,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -656,6 +840,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     listCriteria: {
@@ -674,6 +859,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Criterion"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listActiveAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active and acknowledged alerts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getAlertHistory: {
+        parameters: {
+            query: {
+                from: components["parameters"]["From"];
+                to: components["parameters"]["To"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Alerts overlapping the window (at most 366 days), newest first, also ended ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    acknowledgeAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alertId: components["parameters"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description No such alert */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The alert has already ended (code `alert_ended`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    closeAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alertId: components["parameters"]["AlertId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description No such alert */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The alert has already ended (code `alert_ended`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -702,13 +1018,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description JWT, HS256, claims sub, roles, iat, exp, iss, aud */
                         token: string;
                         /** Format: date-time */
                         expiresAt: string;
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
+            /** @description Wrong username or password (code `login_failed`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many failed logins (code `too_many_attempts`) */
+            429: {
+                headers: {
+                    /** @description Seconds until a login is accepted again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description No admin account is configured and authentication is off (simulator mode, code `login_unavailable`).
+             *     UI2 then opens a demo session.
+             */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts ordered by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"][];
+                };
+            };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewUser"];
+            };
+        };
+        responses: {
+            /** @description The account */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Invalid username, password or role (code `invalid_account`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The username is taken (code `account_exists`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication is not configured (code `login_unavailable`) */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
 }
