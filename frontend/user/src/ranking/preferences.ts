@@ -1,6 +1,7 @@
 // The user's needs and preferences, and how they become REST API 2 query parameters (pi/openapi.yaml).
 // Pure functions only, so they are unit tested (preferences.test.ts).
 import type { Criterion, Profile, Quantity } from '../api/client'
+import { luxembourgToDate } from '../format'
 
 /** Saaty slider position for one pair: 0 = equal, +n = A is (n+1) times as important, -n = B is. */
 export type SliderValue = number // integer in [-8, 8]
@@ -17,7 +18,7 @@ export interface Preferences {
   minSeats: number | null
   accessible: boolean
   window: WindowChoice
-  /** Only used with window 'custom'; values of <input type="datetime-local">. */
+  /** Only used with window 'custom'; values of <input type="datetime-local">, read as Luxembourg time. */
   customFrom: string
   customTo: string
   slotMinutes: number
@@ -116,10 +117,31 @@ export function sameProfile(p: Profile, q: Profile): boolean {
 }
 
 /** Start and end of the time window as ISO strings, or null for the API's own defaults. */
+const MAX_AHEAD_MS = 14 * 24 * 3_600_000
+
+/**
+ * What is wrong with a custom window, in words for the form, or null when it is fine (or not custom).
+ * The Pi refuses these cases; catching them here gives a clear message and keeps the ranking on the defaults.
+ */
+export function customWindowProblem(prefs: Preferences, now: Date): string | null {
+  if (prefs.window !== 'custom') return null
+  const from = prefs.customFrom ? luxembourgToDate(prefs.customFrom) : now
+  const to = prefs.customTo ? luxembourgToDate(prefs.customTo) : null
+  if (isNaN(from.getTime()) || (to && isNaN(to.getTime()))) return 'One of the dates is not valid.'
+  if (!to) return null
+  if (to <= from) return 'The end must be after the start.'
+  if (to <= now) return 'This time window is already over.'
+  if (to.getTime() - now.getTime() > MAX_AHEAD_MS) return 'The end can be at most 14 days from now.'
+  if (to.getTime() - Math.max(from.getTime(), now.getTime()) < prefs.slotMinutes * 60_000)
+    return 'The window is shorter than the slot you need.'
+  return null
+}
+
 export function timeWindow(prefs: Preferences, now: Date): { from?: string; to?: string } {
   if (prefs.window === 'custom') {
-    const from = prefs.customFrom ? new Date(prefs.customFrom) : null
-    const to = prefs.customTo ? new Date(prefs.customTo) : null
+    if (customWindowProblem(prefs, now)) return {} // fall back to the API's default window
+    const from = prefs.customFrom ? luxembourgToDate(prefs.customFrom) : null
+    const to = prefs.customTo ? luxembourgToDate(prefs.customTo) : null
     return {
       from: from && !isNaN(from.getTime()) ? from.toISOString() : undefined,
       to: to && !isNaN(to.getTime()) ? to.toISOString() : undefined,

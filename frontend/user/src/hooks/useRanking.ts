@@ -3,8 +3,6 @@ import { ApiError, getRanking, type Ranking } from '../api/client'
 
 // Wait this long after the last change before asking the Pi, so dragging a slider sends one request, not twenty.
 const DEBOUNCE_MS = 350
-// The ranking depends on live readings and on the clock; refresh it while the page is open.
-const REFRESH_MS = 60_000
 
 interface State {
   ranking?: Ranking
@@ -14,8 +12,14 @@ interface State {
   error?: string
 }
 
-/** Fetch the ranking for a query string, again whenever it changes. Keeps the last result while loading. */
-export function useRanking(query: string | null): {
+/**
+ * Fetch the ranking for a query string, again whenever it or `refreshKey` changes (the page changes the key once
+ * a minute, so live readings and relative windows stay current). Keeps the last result while loading.
+ */
+export function useRanking(
+  query: string | null,
+  refreshKey = 0,
+): {
   ranking?: Ranking
   loading: boolean
   error?: string
@@ -27,7 +31,7 @@ export function useRanking(query: string | null): {
   useEffect(() => {
     if (query === null) return // inputs not loaded yet
     const controller = new AbortController()
-    const key = `${query}|${tick}`
+    const key = `${query}|${tick}|${refreshKey}`
     const timer = setTimeout(async () => {
       try {
         const ranking = await getRanking(new URLSearchParams(query), controller.signal)
@@ -36,9 +40,9 @@ export function useRanking(query: string | null): {
         if (controller.signal.aborted) return
         const message =
           err instanceof ApiError && err.status === 400
-            ? `The Pi refused these settings: ${err.message}`
+            ? 'Some of your settings could not be used. Try another time window, or reset to the defaults.'
             : err instanceof TypeError
-              ? 'Cannot reach the Pi service. Is it running?'
+              ? 'The room data is not available right now. Please try again in a moment.'
               : err instanceof Error
                 ? err.message
                 : String(err)
@@ -49,15 +53,10 @@ export function useRanking(query: string | null): {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [query, tick])
-
-  useEffect(() => {
-    const timer = setInterval(() => setTick((t) => t + 1), REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [])
+  }, [query, tick, refreshKey])
 
   // Loading while the latest request has not been answered yet; the previous result stays on screen meanwhile.
-  const loading = state.settled !== `${query}|${tick}`
+  const loading = state.settled !== `${query}|${tick}|${refreshKey}`
   return {
     ranking: state.ranking,
     error: loading ? undefined : state.error,

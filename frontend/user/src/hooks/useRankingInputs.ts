@@ -43,7 +43,7 @@ export function useRankingInputs(): Inputs {
           loading: false,
           error:
             err instanceof TypeError
-              ? 'Cannot reach the Pi service. Is it running?'
+              ? 'The room data is not available right now. Please try again in a moment.'
               : err instanceof Error
                 ? err.message
                 : String(err),

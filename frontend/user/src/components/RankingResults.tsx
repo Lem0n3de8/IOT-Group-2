@@ -1,26 +1,40 @@
-import type { Contribution, ExcludedRoom, Ranking, RoomScore } from '../api/client'
+import type {
+  Contribution,
+  ExcludedRoom,
+  Profile,
+  Quantity,
+  Ranking,
+  RoomScore,
+} from '../api/client'
 import { formatPercent, formatSlot, formatTime } from '../format'
-import { EMPTY_REASON, EXCLUSION_REASON, QUANTITY_LABEL } from '../labels'
+import { displayRoomName, EMPTY_REASON, EXCLUSION_REASON, QUANTITY_LABEL } from '../labels'
+import { describe, formatReading, shortUnit, showsNumber } from '../readings'
+
+type Profiles = Partial<Record<Quantity, Profile>>
 
 interface Props {
   ranking?: Ranking
   loading: boolean
   error?: string
   onRefresh: () => void
+  /** The profiles used for this ranking, to put readings into words (too warm, quiet, …). */
+  profiles: Profiles
+  onOpenRoom: (score: RoomScore) => void
 }
 
-/** Colour class for how well a value fits the user's wish: 1 fully, 0 not at all. */
-function fitClass(compliance: number): 'ok' | 'mid' | 'bad' {
-  if (compliance >= 0.99) return 'ok'
-  if (compliance <= 0.01) return 'bad'
-  return 'mid'
+/** Plain word for a contribution, e.g. "Warm" or "Quiet"; the Pi's compliance decides the colour. */
+function wordFor(c: Contribution, profiles: Profiles) {
+  return describe(c.criterion, c.value, profiles[c.criterion], c.compliance)
 }
 
-function formatValue(c: Contribution): string {
-  return Number.isInteger(c.value) ? String(c.value) : c.value.toFixed(1)
-}
-
-export function RankingResults({ ranking, loading, error, onRefresh }: Props) {
+export function RankingResults({
+  ranking,
+  loading,
+  error,
+  onRefresh,
+  profiles,
+  onOpenRoom,
+}: Props) {
   return (
     <section className="results" aria-labelledby="results-title" aria-busy={loading}>
       <header className="results-header">
@@ -68,6 +82,8 @@ export function RankingResults({ ranking, loading, error, onRefresh }: Props) {
             <RankedRoom
               key={r.room.id}
               score={r}
+              profiles={profiles}
+              onOpen={() => onOpenRoom(r)}
               asOf={ranking.generatedAt}
               best={r.rank === 1 && ranking.rooms.length > 1}
             />
@@ -102,7 +118,19 @@ function FreeSlot({ start, end, asOf }: { start: string; end: string; asOf: stri
   )
 }
 
-function RankedRoom({ score, best, asOf }: { score: RoomScore; best: boolean; asOf: string }) {
+function RankedRoom({
+  score,
+  best,
+  asOf,
+  profiles,
+  onOpen,
+}: {
+  score: RoomScore
+  best: boolean
+  asOf: string
+  profiles: Profiles
+  onOpen: () => void
+}) {
   const { room, rank, freeSlot, contributions, missing, stale } = score
   return (
     <li className={best ? 'card ranked best' : 'card ranked'}>
@@ -111,7 +139,11 @@ function RankedRoom({ score, best, asOf }: { score: RoomScore; best: boolean; as
           {rank}
         </span>
         <div className="ranked-title">
-          <h3>{room.name}</h3>
+          <h3>
+            <button type="button" className="room-link" onClick={onOpen}>
+              {displayRoomName(room.name)}
+            </button>
+          </h3>
           <div className="tags">
             {best && <span className="tag best-tag">Best match</span>}
             <span className="tag">{room.capacity} seats</span>
@@ -132,26 +164,36 @@ function RankedRoom({ score, best, asOf }: { score: RoomScore; best: boolean; as
         <FreeSlot start={freeSlot.start} end={freeSlot.end} asOf={asOf} />
       )}
 
-      {/* Current readings at a glance, coloured by how well each fits the user's wish. */}
+      {/* Current readings at a glance, in words, coloured by how well each fits the user's wish. */}
       <ul className="chips" aria-label="Current readings">
-        {contributions.map((c) => (
-          <li
-            key={c.criterion}
-            className={`chip-reading ${fitClass(c.compliance)}${c.stale ? ' stale' : ''}`}
-          >
-            <span className="chip-label">{QUANTITY_LABEL[c.criterion]}</span>{' '}
-            <span className="chip-value">
-              {formatValue(c)} <span className="unit">{c.unit.split(' ')[0]}</span>
-            </span>
-            {c.stale && <span className="sr-only"> (sensor stopped reporting)</span>}
-          </li>
-        ))}
+        {contributions.map((c) => {
+          const d = wordFor(c, profiles)
+          const exact = `${formatReading(c.criterion, c.value)} ${c.unit}`
+          return (
+            <li
+              key={c.criterion}
+              className={`chip-reading ${c.stale ? 'stale' : (d?.level ?? '')}`}
+              title={`${QUANTITY_LABEL[c.criterion]}: ${exact}`}
+            >
+              <span className="chip-label">{QUANTITY_LABEL[c.criterion]}</span>{' '}
+              <span className="chip-value">
+                {c.stale ? 'no recent data' : (d?.word ?? formatReading(c.criterion, c.value))}
+                {!c.stale && d && showsNumber(c.criterion) && (
+                  <span className="unit">
+                    {' '}
+                    {formatReading(c.criterion, c.value)} {shortUnit(c.unit)}
+                  </span>
+                )}
+              </span>
+            </li>
+          )
+        })}
       </ul>
 
       {stale && (
         <p className="card-message warning">
-          A sensor here stopped reporting. Its criterion counts as not met, so the score may be
-          lower than the room deserves.
+          One sensor in this room has no recent data. That criterion counts as not met, so the score
+          may be lower than the room deserves.
         </p>
       )}
       {missing.length > 0 && (
@@ -160,6 +202,12 @@ function RankedRoom({ score, best, asOf }: { score: RoomScore; best: boolean; as
           criteria only.
         </p>
       )}
+
+      <div className="card-actions">
+        <button type="button" className="small" onClick={onOpen}>
+          Room details
+        </button>
+      </div>
 
       <details className="breakdown">
         <summary>Why this score</summary>
@@ -179,7 +227,7 @@ function RankedRoom({ score, best, asOf }: { score: RoomScore; best: boolean; as
           </thead>
           <tbody>
             {contributions.map((c) => (
-              <ContributionRow key={c.criterion} c={c} />
+              <ContributionRow key={c.criterion} c={c} profiles={profiles} />
             ))}
           </tbody>
           <tfoot>
@@ -199,20 +247,28 @@ function RankedRoom({ score, best, asOf }: { score: RoomScore; best: boolean; as
   )
 }
 
-function ContributionRow({ c }: { c: Contribution }) {
+function ContributionRow({ c, profiles }: { c: Contribution; profiles: Profiles }) {
   const points = c.compliance * c.weight * 100
+  const d = wordFor(c, profiles)
+  const level = d?.level ?? (c.compliance >= 0.99 ? 'ok' : c.compliance <= 0.01 ? 'bad' : 'mid')
   return (
     <tr className={c.stale ? 'stale' : undefined}>
-      <th scope="row">
-        {QUANTITY_LABEL[c.criterion]}
-        {c.stale && <span className="stale-badge">stale</span>}
-      </th>
+      <th scope="row">{QUANTITY_LABEL[c.criterion]}</th>
       <td>
-        {formatValue(c)} <span className="unit">{c.unit}</span>
+        {c.stale ? (
+          <span className="stale-badge">no recent data</span>
+        ) : (
+          <>
+            {d?.word}{' '}
+            <span className="unit">
+              {formatReading(c.criterion, c.value)} {shortUnit(c.unit)}
+            </span>
+          </>
+        )}
       </td>
       <td>
         <span className="bar" title={formatPercent(c.compliance)}>
-          <span className={fitClass(c.compliance)} style={{ width: `${c.compliance * 100}%` }} />
+          <span className={level} style={{ width: `${c.compliance * 100}%` }} />
         </span>
         <span className="sr-only">{formatPercent(c.compliance)}</span>
       </td>
@@ -231,7 +287,8 @@ function Excluded({ rooms }: { rooms: ExcludedRoom[] }) {
       <ul>
         {rooms.map(({ room, reasons }) => (
           <li key={room.id}>
-            <strong>{room.name}</strong>: {reasons.map((r) => EXCLUSION_REASON[r]).join('; ')}
+            <strong>{displayRoomName(room.name)}</strong>:{' '}
+            {reasons.map((r) => EXCLUSION_REASON[r]).join('; ')}
           </li>
         ))}
       </ul>

@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ApiDocsPage } from './pages/ApiDocsPage'
 import { FindRoomPage } from './pages/FindRoomPage'
-import { RoomsNowPage } from './pages/RoomsNowPage'
 
-// Tabs are kept in the URL hash (#/rooms), so a tab can be linked and the back button works, without a router.
+// Two tabs, as the brief asks: the room finder, and the API documentation for developers. Kept in the URL hash
+// (#/api), so a tab can be linked and the back button works, without a router.
 const TABS = [
   { id: 'find', label: 'Find a room', Page: FindRoomPage },
-  { id: 'rooms', label: 'Rooms now', Page: RoomsNowPage },
-  { id: 'api', label: 'API docs', Page: ApiDocsPage },
+  { id: 'api', label: 'API for developers', Page: ApiDocsPage },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']

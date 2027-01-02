@@ -17,6 +17,7 @@ import {
   type Rating,
   type WindowChoice,
 } from '../ranking/preferences'
+import { EDITOR_UNIT } from '../readings'
 import { ProfileChart } from './ProfileChart'
 
 interface Props {
@@ -29,6 +30,8 @@ interface Props {
   ranking?: Ranking
   presetId: string | null
   onPreset: (id: string | null) => void
+  /** Set when the custom time window cannot be used; the ranking then uses the default window. */
+  windowProblem?: string | null
 }
 
 const WINDOW_LABEL: Record<WindowChoice, string> = {
@@ -78,7 +81,7 @@ export function PreferencesPanel(props: Props) {
       </section>
 
       <NeedsSection {...props} update={update} />
-      <WhenSection prefs={prefs} update={update} />
+      <WhenSection prefs={prefs} update={update} problem={props.windowProblem} />
       <ImportanceSection {...props} names={names} update={update} />
       <ProfileSection prefs={prefs} criteria={criteria} update={update} />
 
@@ -148,7 +151,15 @@ function NeedsSection({ prefs, facilityTypes, maxSeats, update }: Props & { upda
   )
 }
 
-function WhenSection({ prefs, update }: { prefs: Preferences; update: Update }) {
+function WhenSection({
+  prefs,
+  update,
+  problem,
+}: {
+  prefs: Preferences
+  update: Update
+  problem?: string | null
+}) {
   const windowId = useId()
   const slotId = useId()
   return (
@@ -204,6 +215,11 @@ function WhenSection({ prefs, update }: { prefs: Preferences; update: Update }) 
           </label>
         </div>
       )}
+      {problem && (
+        <p className="card-message error" role="alert">
+          {problem} Until then the ranking uses the next 2 days.
+        </p>
+      )}
     </section>
   )
 }
@@ -258,12 +274,32 @@ function ImportanceSection({
                 aria-label={QUANTITY_LABEL[c.name]}
               >
                 <span className="rating-name">{QUANTITY_LABEL[c.name]}</span>
-                <div className="segmented">
+                <div
+                  className="segmented"
+                  // Arrow keys move the rating, like any radio group; only the chosen step is a Tab stop.
+                  onKeyDown={(e) => {
+                    const keys: Record<string, number> = {
+                      ArrowRight: 1,
+                      ArrowUp: 1,
+                      ArrowLeft: -1,
+                      ArrowDown: -1,
+                    }
+                    const step = keys[e.key]
+                    if (!step) return
+                    e.preventDefault()
+                    const next = Math.max(1, Math.min(5, current + step)) as Rating
+                    if (next === current) return
+                    onPreset(null)
+                    onChange(setRating(prefs, c.name, next, names))
+                    e.currentTarget.querySelectorAll('button')[next - 1]?.focus()
+                  }}
+                >
                   {RATINGS.map((r) => (
                     <button
                       key={r}
                       type="button"
                       role="radio"
+                      tabIndex={current === r ? 0 : -1}
                       aria-checked={current === r}
                       aria-label={RATING_LABEL[r]}
                       title={RATING_LABEL[r]}
@@ -398,9 +434,8 @@ function ProfileSection({
         <span className="summary-note">{changed === 0 ? 'Defaults' : `${changed} changed`}</span>
       </div>
       <p className="hint">
-        The team's default ranges. Values marked "provisional" are still being checked against
-        standards. Leave a box empty for no limit on that side. Your changes apply to your search
-        only.
+        Set the range you are comfortable with. Leave a box empty for no limit on that side. Your
+        changes apply to this search only.
       </p>
       {visible.map((c) => {
         const profile = prefs.profiles[c.name] ?? c.profile
@@ -408,12 +443,8 @@ function ProfileSection({
         return (
           <fieldset key={c.name} className="profile">
             <legend>
-              {QUANTITY_LABEL[c.name]} <span className="unit">({c.unit})</span>
-              {c.basis !== 'regulation' && (
-                <span className="tag" title={c.source}>
-                  {c.basis === 'relative' ? 'relative scale' : 'provisional'}
-                </span>
-              )}
+              {QUANTITY_LABEL[c.name]}{' '}
+              <span className="unit">({EDITOR_UNIT[c.name] ?? c.unit})</span>
             </legend>
             <div className="profile-fields">
               {PROFILE_FIELDS.map(({ key, label, full }) => (
@@ -435,7 +466,7 @@ function ProfileSection({
                 </label>
               ))}
             </div>
-            <ProfileChart profile={profile} unit={c.unit} />
+            <ProfileChart profile={profile} unit={EDITOR_UNIT[c.name] ?? c.unit} />
             {!ordered && (
               <p className="card-message error" role="alert">
                 The four values must go up from left to right. Until then the default is used.

@@ -7,6 +7,7 @@ import {
   describeSlider,
   isProfileOrdered,
   PRESETS,
+  customWindowProblem,
   ratioToSlider,
   setRating,
   sliderToSaaty,
@@ -169,5 +170,42 @@ describe('presets and helpers', () => {
     expect(isProfileOrdered({ a: 19, b: 20, c: 24, d: 25 })).toBe(true)
     expect(isProfileOrdered({ a: null, b: null, c: 15, d: 40 })).toBe(true)
     expect(isProfileOrdered({ a: 21, b: 20, c: 24, d: 25 })).toBe(false)
+  })
+})
+
+describe('custom time window', () => {
+  // NOW is 2027-01-02T10:00Z; datetime-local values are read in the test machine's time zone, so use full ISO here.
+  const custom = (customFrom: string, customTo: string) => ({
+    ...DEFAULT_PREFERENCES,
+    window: 'custom' as const,
+    customFrom,
+    customTo,
+  })
+
+  it('accepts a normal window and sends it', () => {
+    const prefs = custom('2027-01-02T12:00:00Z', '2027-01-02T16:00:00Z')
+    expect(customWindowProblem(prefs, NOW)).toBeNull()
+    const q = toRankingQuery(prefs, CRITERIA, NOW)
+    expect(q.get('from')).toBe('2027-01-02T12:00:00.000Z')
+    expect(q.get('to')).toBe('2027-01-02T16:00:00.000Z')
+  })
+
+  it('explains each refused case and falls back to the default window', () => {
+    const cases: [string, string, string][] = [
+      ['2027-01-02T16:00:00Z', '2027-01-02T12:00:00Z', 'The end must be after the start.'],
+      ['2027-01-01T08:00:00Z', '2027-01-01T09:00:00Z', 'This time window is already over.'],
+      ['2027-01-02T12:00:00Z', '2027-01-20T12:00:00Z', 'The end can be at most 14 days from now.'],
+      [
+        '2027-01-02T12:00:00Z',
+        '2027-01-02T12:30:00Z',
+        'The window is shorter than the slot you need.',
+      ],
+    ]
+    for (const [from, to, message] of cases) {
+      const prefs = custom(from, to)
+      expect(customWindowProblem(prefs, NOW)).toBe(message)
+      const q = toRankingQuery(prefs, CRITERIA, NOW)
+      expect(q.has('from') || q.has('to')).toBe(false)
+    }
   })
 })

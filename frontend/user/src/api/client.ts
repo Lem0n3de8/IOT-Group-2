@@ -12,6 +12,8 @@ export type Ranking = components['schemas']['Ranking']
 export type RoomScore = components['schemas']['RoomScore']
 export type Contribution = components['schemas']['Contribution']
 export type ExcludedRoom = components['schemas']['ExcludedRoom']
+export type ReadingSeries = components['schemas']['ReadingSeries']
+export type CalendarEvent = components['schemas']['CalendarEvent']
 
 // Empty means "same origin": the dev server (and later the Pi's proxy) forwards /api.
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
@@ -29,7 +31,10 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, { signal })
   // 502-504 come from the proxy in front of the Pi when the service itself is down.
   if (response.status >= 502 && response.status <= 504) {
-    throw new ApiError(response.status, 'Cannot reach the Pi service. Is it running?')
+    throw new ApiError(
+      response.status,
+      'The room data is not available right now. Please try again in a moment.',
+    )
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null)
@@ -64,4 +69,33 @@ export function getLatestReadings(roomId: string, signal?: AbortSignal): Promise
     `/api/v1/rooms/${encodeURIComponent(roomId)}/readings/latest`,
     signal,
   )
+}
+
+const roomPath = (roomId: string) => `/api/v1/rooms/${encodeURIComponent(roomId)}`
+
+/** All quantities of a room between two instants, averaged into buckets (for the small charts). */
+export function getReadingHistory(
+  roomId: string,
+  from: Date,
+  to: Date,
+  bucketMinutes: number,
+  signal?: AbortSignal,
+): Promise<ReadingSeries[]> {
+  const q = new URLSearchParams({
+    from: from.toISOString(),
+    to: to.toISOString(),
+    bucketMinutes: String(bucketMinutes),
+  })
+  return getJson<ReadingSeries[]>(`${roomPath(roomId)}/readings?${q}`, signal)
+}
+
+/** Bookings of a room between two instants. */
+export function getRoomEvents(
+  roomId: string,
+  from: Date,
+  to: Date,
+  signal?: AbortSignal,
+): Promise<CalendarEvent[]> {
+  const q = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() })
+  return getJson<CalendarEvent[]>(`${roomPath(roomId)}/events?${q}`, signal)
 }

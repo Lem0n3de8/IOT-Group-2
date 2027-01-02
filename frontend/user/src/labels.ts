@@ -43,7 +43,12 @@ export const EMPTY_REASON: Record<EmptyReason, string> = {
   accessible: 'No room that fits is marked accessible.',
   calendar:
     'No room is free for that long in your time window. Try a shorter slot or a longer window.',
-  no_rooms: 'The system does not know any rooms yet.',
+  no_rooms: 'No rooms are set up yet.',
   calendar_unknown:
     'The room bookings could not be read yet, so no room can be called free. Try again in a minute.',
+}
+
+/** Room names as people write them: the demo data uses ids such as "Room_1". */
+export function displayRoomName(name: string): string {
+  return name.replace(/_/g, ' ').trim()
 }
