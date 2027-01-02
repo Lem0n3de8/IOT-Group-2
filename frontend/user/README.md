@@ -66,7 +66,7 @@ Two tabs, as the brief asks: **Find a room** and **API for developers** (`#/find
   the ranking comes first; on a wide screen it stays in view while scrolling.
   - Preferences: presets "Balanced", "Lecture", "Quiet study" (placeholders until #47 and #105); facilities
     (collected from the rooms' facility lists), minimum seats, accessible; time window and slot length. Custom dates
-    are read in Luxembourg time and checked in the form (end after start, not over, at most 14 days ahead, long
+    are a date and a time (the time is pre-filled when a date is picked), read in Luxembourg time and checked in the form (end after start, not over, at most 14 days ahead, long
     enough for the slot).
   - Importance: one simple rating per criterion (1 to 5, arrow keys work like a radio group), turned into consistent
     Saaty comparisons. Under "Advanced", one Saaty slider per pair (all 10 are sent once one is set). The weights

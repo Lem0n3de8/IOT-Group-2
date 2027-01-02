@@ -336,6 +336,37 @@ details.prefs-section[open] > summary {
   margin-bottom: 8px;
 }
 
+/* Grid items refuse to shrink below their content by default; without this, wide inputs stuck out of the card. */
+.field-row > .field {
+  min-width: 0;
+}
+
+.date-range {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.date-range .hint {
+  margin: 0;
+}
+
+.datetime-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: 8px;
+}
+
+.datetime-inputs input {
+  width: 100%;
+}
+
+.datetime-inputs input:disabled {
+  color: var(--muted);
+  background: var(--bg);
+}
+
 /* ---------- Importance (Saaty) ---------- */
 
 .weights {

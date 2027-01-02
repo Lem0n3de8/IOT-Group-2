@@ -8,6 +8,8 @@ import {
   isProfileOrdered,
   PRESETS,
   customWindowProblem,
+  joinLocal,
+  splitLocal,
   ratioToSlider,
   setRating,
   sliderToSaaty,
@@ -207,5 +209,28 @@ describe('custom time window', () => {
       const q = toRankingQuery(prefs, CRITERIA, NOW)
       expect(q.has('from') || q.has('to')).toBe(false)
     }
+  })
+})
+
+describe('date and time inputs', () => {
+  it('fills in the default time when only a date is picked', () => {
+    expect(joinLocal('2027-01-21', '', '09:00')).toBe('2027-01-21T09:00')
+    expect(joinLocal('2027-01-21', '14:30', '09:00')).toBe('2027-01-21T14:30')
+    expect(joinLocal('', '14:30', '09:00')).toBe('')
+  })
+
+  it('splits a stored value back into date and time', () => {
+    expect(splitLocal('2027-01-21T14:30')).toEqual({ date: '2027-01-21', time: '14:30' })
+    expect(splitLocal('')).toEqual({ date: '', time: '' })
+  })
+
+  it('flags a date range like the one in the bug report (To before From, times left empty)', () => {
+    const prefs = {
+      ...DEFAULT_PREFERENCES,
+      window: 'custom' as const,
+      customFrom: joinLocal('2027-01-21', '', '09:00'),
+      customTo: joinLocal('2027-01-06', '', '18:00'),
+    }
+    expect(customWindowProblem(prefs, NOW)).toBe('The end must be after the start.')
   })
 })

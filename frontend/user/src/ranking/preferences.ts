@@ -117,6 +117,24 @@ export function sameProfile(p: Profile, q: Profile): boolean {
 }
 
 /** Start and end of the time window as ISO strings, or null for the API's own defaults. */
+/** Split a stored custom value ("2027-01-03T16:00") into its date and time parts for the two inputs. */
+export function splitLocal(value: string): { date: string; time: string } {
+  const [date = '', time = ''] = value.split('T')
+  return { date, time: time.slice(0, 5) }
+}
+
+/**
+ * Join a date and a time into the stored value. A missing time takes `defaultTime`, so picking only a date already
+ * gives a usable window; no date means "not set".
+ */
+export function joinLocal(date: string, time: string, defaultTime: string): string {
+  if (!date) return ''
+  return `${date}T${time || defaultTime}`
+}
+
+export const DEFAULT_FROM_TIME = '09:00'
+export const DEFAULT_TO_TIME = '18:00'
+
 const MAX_AHEAD_MS = 14 * 24 * 3_600_000
 
 /**

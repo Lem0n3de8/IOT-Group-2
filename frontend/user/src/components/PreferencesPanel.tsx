@@ -11,7 +11,11 @@ import {
   PRESETS,
   sameProfile,
   SLOT_CHOICES,
+  DEFAULT_FROM_TIME,
   DEFAULT_RATING,
+  DEFAULT_TO_TIME,
+  joinLocal,
+  splitLocal,
   setRating,
   type Preferences,
   type Rating,
@@ -196,23 +200,20 @@ function WhenSection({
         </label>
       </div>
       {prefs.window === 'custom' && (
-        <div className="field-row">
-          <label className="field">
-            <span>From</span>
-            <input
-              type="datetime-local"
-              value={prefs.customFrom}
-              onChange={(e) => update({ customFrom: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>To</span>
-            <input
-              type="datetime-local"
-              value={prefs.customTo}
-              onChange={(e) => update({ customTo: e.target.value })}
-            />
-          </label>
+        <div className="date-range">
+          <DateTimeField
+            label="From"
+            value={prefs.customFrom}
+            defaultTime={DEFAULT_FROM_TIME}
+            onChange={(v) => update({ customFrom: v })}
+          />
+          <DateTimeField
+            label="To"
+            value={prefs.customTo}
+            defaultTime={DEFAULT_TO_TIME}
+            onChange={(v) => update({ customTo: v })}
+          />
+          <p className="hint">Times are in Luxembourg time.</p>
         </div>
       )}
       {problem && (
@@ -221,6 +222,45 @@ function WhenSection({
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * A date and a time as two inputs. One combined date-and-time input reports nothing until both parts are filled,
+ * which silently ignored a date picked without a time; here the time is pre-filled as soon as a date is chosen.
+ */
+function DateTimeField({
+  label,
+  value,
+  defaultTime,
+  onChange,
+}: {
+  label: string
+  value: string
+  defaultTime: string
+  onChange: (value: string) => void
+}) {
+  const id = useId()
+  const { date, time } = splitLocal(value)
+  return (
+    <div className="field datetime" role="group" aria-labelledby={id}>
+      <span id={id}>{label}</span>
+      <div className="datetime-inputs">
+        <input
+          type="date"
+          aria-label={`${label} date`}
+          value={date}
+          onChange={(e) => onChange(joinLocal(e.target.value, time, defaultTime))}
+        />
+        <input
+          type="time"
+          aria-label={`${label} time`}
+          value={date ? time || defaultTime : ''}
+          disabled={!date}
+          onChange={(e) => onChange(joinLocal(date, e.target.value, defaultTime))}
+        />
+      </div>
+    </div>
   )
 }
 
